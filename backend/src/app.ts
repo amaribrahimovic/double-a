@@ -6,6 +6,7 @@ import { config } from './config.js';
 import swaggerPlugin from './plugins/swagger.js';
 import postgresPlugin from './plugins/postgres.js';
 import healthRoutes from './routes/health.js';
+import intentRoutes from './routes/intent.js';
 import analyzeRoutes from './routes/analyze.js';
 import scoreRoutes from './routes/score.js';
 
@@ -31,6 +32,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(healthRoutes);
   await app.register(
     async (api) => {
+      await api.register(intentRoutes);
       await api.register(analyzeRoutes);
       await api.register(scoreRoutes);
     },

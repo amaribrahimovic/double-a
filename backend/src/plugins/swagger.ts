@@ -25,6 +25,7 @@ export default fp(
         servers: [{ url: `http://localhost:${config.port}` }],
         tags: [
           { name: 'system', description: 'Health and diagnostics.' },
+          { name: 'scripting', description: 'Script grammar-check and delivery-intent suggestions.' },
           { name: 'analysis', description: 'Transcript analysis and delivery scoring.' },
         ],
       },

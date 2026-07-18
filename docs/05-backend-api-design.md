@@ -8,10 +8,44 @@ Fastify (Node.js) + TypeScript, with Swagger/OpenAPI at `/docs`. Endpoints are v
 | Method | Path                                   | Purpose                                             |
 | ------ | -------------------------------------- | --------------------------------------------------- |
 | GET    | `/health`                              | Liveness probe.                                     |
+| POST   | `/api/v1/intent`                       | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
 | POST   | `/api/v1/analyze`                      | Transcript → delivery plan (+ mints `attemptId`).   |
 | POST   | `/api/v1/attempts/:attemptId/score`    | Recording metrics → combined pitch/pace/emotion score. |
 
 Interactive docs: `GET /docs`. Raw OpenAPI JSON: `GET /docs/json`.
+
+## The intent step (first call from the app)
+
+`POST /api/v1/intent` is the **first** step: the creator writes a script, and before rehearsing
+it they get an optional grammar clean-up plus AI-suggested *intent* to pick from.
+
+- **Input:** `{ script, shouldModify }`.
+  - `shouldModify: true` → Claude fixes **only the grammar** (spelling/punctuation/agreement) and
+    leaves the wording, tone, slang, and meaning untouched.
+  - `shouldModify: false` → the script is returned **exactly as submitted**.
+- **Output:** `{ script, intent }`, where `intent` is:
+
+  ```jsonc
+  {
+    "script": "My friend and I saw the new phone. It doesn't even have a charger.",
+    "intent": {
+      "deliveryEmotion": ["surprised", "incredulous", "casual", "annoyed"], // how to perform it
+      "evokedEmotion":   ["surprised", "amused", "curious", "relatable"],    // what the viewer feels
+      "audience":        ["gen-z", "tech enthusiasts", "millennials", "general"],
+      "energy": 0.55                                                         // 0 (calm) … 1 (intense)
+    }
+  }
+  ```
+
+- **Ranked options:** `deliveryEmotion`, `evokedEmotion`, and `audience` return **up to 4**
+  options each, ordered best-first — **index 0 is the AI's top recommendation**. The app can show
+  index 0 pre-selected and let the creator swap in another option.
+- `energy` is a single 0–1 float, not a list.
+
+The creator's confirmed script + chosen intent then feed the delivery-plan step (`/analyze`).
+The `intent` here is the creator-facing *choice* surface; the `intendedDelivery` profile inside
+the delivery plan (see [03-ai-response-schema.md](03-ai-response-schema.md)) is the internal
+*scoring target* — related, but separate, so scoring stays decoupled from the picker UI.
 
 ## The attempt-ID handoff
 
@@ -54,12 +88,18 @@ When added, the upload path becomes `multipart/form-data` (`@fastify/multipart`)
 clip + `attemptId`, with the on-device pitch curve sent alongside so the backend cross-checks
 rather than recomputes.
 
-## The "backend AI" is stubbed on purpose
+## The backend AI
 
-Neither the transcript analysis nor the emotion pass calls a real model in the scaffold. The
-env vars `AI_API_KEY` / `AI_MODEL` (default `claude-opus-4-8`) are placeholders. Replace:
+The text-based AI steps call **Claude** through one reusable service
+([`src/services/claude.ts`](../backend/src/services/claude.ts)) — configured by `AI_API_KEY` /
+`AI_MODEL` (default `claude-opus-4-8`):
 
-- `src/lib/deliveryPlan.ts` — the stubbed transcript→plan generator, and
-- the `emotion` stub in `src/routes/score.ts` — with a real audio/feature analysis pass
-  (see [04-voice-analysis.md](04-voice-analysis.md) for why Claude needs extracted features
-  rather than raw audio).
+- `src/lib/scriptIntent.ts` — grammar pass + intent suggestions (`/intent`), and
+- `src/lib/deliveryPlan.ts` — transcript → delivery plan (`/analyze`).
+
+Each has a **deterministic fallback** used when `AI_API_KEY` is unset or a call fails, so every
+endpoint still returns a valid, schema-conformant response without a key.
+
+Still stubbed: the **emotion pass** in `src/routes/score.ts` returns `status: "pending"`. It
+needs the *audio* (or extracted acoustic features), which Claude can't take directly — see
+[04-voice-analysis.md](04-voice-analysis.md) for why, and the paths to wire it up.

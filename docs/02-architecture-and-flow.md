@@ -3,17 +3,27 @@
 ## End-to-end flow
 
 ```
-┌──────────┐  1. transcript          ┌─────────────────────────────┐
-│  Flutter │ ──────────────────────► │  POST /api/v1/analyze       │
-│   app    │                         │  (backend AI → delivery plan)│
-│          │ ◄────────────────────── │  returns plan + attemptId    │
-└──────────┘  2. delivery plan       └─────────────────────────────┘
+┌──────────┐  1. script + shouldModify   ┌─────────────────────────────┐
+│  Flutter │ ──────────────────────────► │  POST /api/v1/intent        │
+│   app    │                             │  (Claude: grammar + intent) │
+│          │ ◄────────────────────────── │  returns script + intent    │
+└──────────┘  2. script + intent options └─────────────────────────────┘
      │
-     │ 3. karaoke UI: user records, following the pitch line.
+     │  creator confirms the script and picks an intent (index 0 = recommended)
+     │
+     │ 3. confirmed script
+     ▼
+┌──────────┐                             ┌─────────────────────────────┐
+│  Flutter │ ──────────────────────────► │  POST /api/v1/analyze       │
+│   app    │                             │  (Claude → delivery plan)   │
+│          │ ◄────────────────────────── │  returns plan + attemptId   │
+└──────────┘  4. delivery plan           └─────────────────────────────┘
+     │
+     │ 5. karaoke UI: user records, following the pitch line.
      │    On-device: measure pitch (F0) + loudness (RMS) + pace per segment.
      │    → INSTANT local pitch/pace score shown the moment they stop.
      │
-     │ 4. send recording + on-device pitch curve + attemptId
+     │ 6. send recording + on-device pitch curve + attemptId
      ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │  POST /api/v1/attempts/:attemptId/score                          │
@@ -22,6 +32,11 @@
 │  returns the final combined result                               │
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+Step 1 (`/intent`) is where the creator prepares the script — an optional grammar clean-up plus
+AI-suggested delivery intent (delivery emotion, evoked emotion, audience, energy), each offered
+best-first so the app can pre-select the top pick. See
+[05-backend-api-design.md](05-backend-api-design.md).
 
 ## Four things that will bite you if not designed for now
 

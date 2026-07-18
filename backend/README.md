@@ -1,8 +1,11 @@
 # Karaoke backend
 
-Fastify (Node.js) + TypeScript backend for the karaoke-style delivery-coaching app. It analyzes
-a transcript into a **delivery plan** and scores a recording's **pitch/pace** against it, with an
-emotion pass stubbed for later. The design context lives in [`../docs`](../docs).
+Fastify (Node.js) + TypeScript backend for the karaoke-style delivery-coaching app. It
+grammar-checks a script and suggests a delivery **intent**, analyzes a script into a **delivery
+plan**, and scores a recording's **pitch/pace** against it (emotion pass stubbed for later). The
+text AI steps call **Claude** via one reusable service ([`src/services/claude.ts`](src/services/claude.ts)),
+each with a deterministic fallback so the endpoints run without an API key. The design context
+lives in [`../docs`](../docs).
 
 ## Requirements
 
@@ -15,6 +18,9 @@ cd backend
 npm install
 cp .env.example .env   # optional — defaults work without a .env
 ```
+
+Set `AI_API_KEY` in `.env` to enable the Claude-backed AI steps (`/intent`, `/analyze`). Without
+a key each falls back to a deterministic stub, so the server still runs end-to-end.
 
 ## Run
 
@@ -36,6 +42,7 @@ Then open **http://localhost:3000/docs** for the interactive Swagger UI. Other s
 | ------ | ----------------------------------- | ------------------------------------------------ |
 | GET    | `/health`                           | Liveness probe.                                  |
 | GET    | `/health/db`                        | Postgres connectivity check (`SELECT now()`).    |
+| POST   | `/api/v1/intent`                    | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
 | POST   | `/api/v1/analyze`                   | Transcript → delivery plan (mints `attemptId`).  |
 | POST   | `/api/v1/attempts/:attemptId/score` | Recording metrics → combined pitch/pace/emotion. |
 | GET    | `/docs`                             | Swagger UI.                                      |
@@ -44,12 +51,17 @@ Then open **http://localhost:3000/docs** for the interactive Swagger UI. Other s
 ### Try it
 
 ```bash
-# 1) Analyze a transcript — note the attemptId in the response.
+# 1) Prepare a script: fix grammar (shouldModify) + get intent suggestions.
+curl -s http://localhost:3000/api/v1/intent \
+  -H 'content-type: application/json' \
+  -d '{"script":"me and my friend was going to the store and we seen the new phone","shouldModify":true}'
+
+# 2) Analyze a transcript — note the attemptId in the response.
 curl -s http://localhost:3000/api/v1/analyze \
   -H 'content-type: application/json' \
   -d '{"transcript":"Hey guys, here is the one trick nobody tells you. Watch this."}'
 
-# 2) Score a recording against that plan (use the attemptId from step 1).
+# 3) Score a recording against that plan (use the attemptId from step 2).
 curl -s http://localhost:3000/api/v1/attempts/<attemptId>/score \
   -H 'content-type: application/json' \
   -d '{"segments":[{"id":0,"measuredPitchContour":[180,200,210],"actualDurationMs":700}]}'
@@ -69,13 +81,17 @@ src/
     connection.ts      # the Postgres connection string (hardcoded on purpose — see Database)
   routes/
     health.ts          # GET /health, GET /health/db
+    intent.ts          # POST /api/v1/intent
     analyze.ts         # POST /api/v1/analyze
     score.ts           # POST /api/v1/attempts/:attemptId/score
   schemas/             # TypeBox schemas (validation + OpenAPI + TS types)
-    common.ts analyze.ts score.ts
+    common.ts intent.ts analyze.ts score.ts
+  services/
+    claude.ts          # reusable Claude (Anthropic) client + structured-JSON helper
   lib/
     attemptStore.ts    # in-memory attemptId -> delivery plan (swap for Redis/DB)
-    deliveryPlan.ts    # STUB transcript -> plan generator (swap for a real model)
+    scriptIntent.ts    # /intent: Claude grammar pass + intent suggestions (+ stub fallback)
+    deliveryPlan.ts    # /analyze: Claude transcript -> plan (+ stub fallback)
     scoring.ts         # objective pitch/pace scoring
 ```
 
@@ -100,11 +116,12 @@ verifies against the system CA store (Neon uses publicly-trusted certs) — no e
 ## What's real vs. stubbed
 
 - **Real:** the Fastify app, schema-validated endpoints, Swagger docs, the attempt-ID handoff,
-  and the objective pitch/pace scoring math.
-- **Stubbed:** the transcript→plan "AI" (`src/lib/deliveryPlan.ts`) is deterministic, and the
-  emotion pass in `src/routes/score.ts` returns `status: "pending"`. Each stub notes what a
-  production implementation would do. Note: the Claude API accepts text/images/PDF but **not raw
-  audio**, so emotion analysis needs an audio-native model or acoustic features — see
-  [`../docs/04-voice-analysis.md`](../docs/04-voice-analysis.md).
-
-The `AI_API_KEY` / `AI_MODEL` env vars are placeholders for that future work.
+  the objective pitch/pace scoring math, and the **Claude-backed text AI** —
+  [`src/services/claude.ts`](src/services/claude.ts) powers `/intent`
+  ([`src/lib/scriptIntent.ts`](src/lib/scriptIntent.ts)) and `/analyze`
+  ([`src/lib/deliveryPlan.ts`](src/lib/deliveryPlan.ts)). Configure `AI_API_KEY` / `AI_MODEL`
+  (default `claude-opus-4-8`) in `.env`. Each AI step has a deterministic fallback used when the
+  key is missing or a call fails, so nothing hard-blocks on the model.
+- **Stubbed:** the emotion pass in `src/routes/score.ts` returns `status: "pending"`. The Claude
+  API accepts text/images/PDF but **not raw audio**, so emotion analysis needs an audio-native
+  model or extracted acoustic features — see [`../docs/04-voice-analysis.md`](../docs/04-voice-analysis.md).
