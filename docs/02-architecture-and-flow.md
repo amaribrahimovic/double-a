@@ -1,0 +1,82 @@
+# Architecture & flow
+
+## End-to-end flow
+
+```
+┌──────────┐  1. transcript          ┌─────────────────────────────┐
+│  Flutter │ ──────────────────────► │  POST /api/v1/analyze       │
+│   app    │                         │  (backend AI → delivery plan)│
+│          │ ◄────────────────────── │  returns plan + attemptId    │
+└──────────┘  2. delivery plan       └─────────────────────────────┘
+     │
+     │ 3. karaoke UI: user records, following the pitch line.
+     │    On-device: measure pitch (F0) + loudness (RMS) + pace per segment.
+     │    → INSTANT local pitch/pace score shown the moment they stop.
+     │
+     │ 4. send recording + on-device pitch curve + attemptId
+     ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  POST /api/v1/attempts/:attemptId/score                          │
+│   a. compare user pitch/pace vs. the stored delivery plan        │
+│   b. analyze the emotional delivery vs. the intended profile     │
+│  returns the final combined result                               │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## Four things that will bite you if not designed for now
+
+### 1. Emotion "fit" needs a *target*, established in step 2 (structural)
+
+To judge whether the emotional delivery "fits," you need something to compare against. That
+reference must be created back in the analysis step — not invented fresh during scoring.
+So the analysis response includes an **intended delivery profile** (target emotion, energy,
+which moments carry the emphasis). The scoring step judges *actual vs. intended*, not an
+absolute label. Without this the two AI steps disagree and the user can't tell what they were
+aiming for. See the `intendedDelivery` field in [03-ai-response-schema.md](03-ai-response-schema.md).
+
+This is why we need an **attempt ID**: the analysis step stores the intended profile
+server-side keyed by that ID; the client sends back only `audio + pitch curve + attemptId`,
+and the backend retrieves the reference. See [05-backend-api-design.md](05-backend-api-design.md).
+
+### 2. A text LLM cannot hear emotion
+
+If step (b) sends only the transcript to a text model, it can judge word choice but not
+delivery — a monotone reading and an enthusiastic one produce the same transcript. Emotion
+analysis has to run on the audio (or on acoustic features extracted from it). Options and the
+important note that **Claude has no native audio input** are in
+[04-voice-analysis.md](04-voice-analysis.md).
+
+### 3. Don't block the whole UX on the backend round-trip
+
+Upload + model inference is seconds. If the only feedback is the final backend result, the app
+feels dead after recording. So:
+
+- Keep on-device pitch/pace scoring **live** during recording (the karaoke bars).
+- Show that pitch/pace result **instantly** on stop.
+- Display "analyzing your delivery…" while the backend emotion pass runs, then merge it in.
+
+Two tiers: **instant local** (pitch, pace) and **async backend** (emotion + authoritative
+combined score). The backend can re-verify pitch, but the user never waits on it to see
+*something*. Efficiency win: send the on-device pitch curve alongside the audio so the backend
+cross-checks rather than recomputes.
+
+### 4. Don't let the fuzzy score dominate the number
+
+Pitch/pace are objective; emotion is noisy and culturally variable. Present emotion as
+**directional coaching** ("try more energy on the hook"), not a hard verdict ("emotion: 62%").
+Decide the weighting early — keep the objective signals weighted higher in the combined score.
+The boilerplate weights pitch/pace at 0.6/0.4 and treats emotion as advisory.
+
+## Timing is computed, not hallucinated
+
+LLMs are unreliable at millisecond timestamps and drift. The LLM returns corrected text,
+per-segment WPM/emphasis, and a coarse pitch shape; the **backend computes** `startMs`/`endMs`
+from word counts and target WPM:
+
+```
+segmentDurationMs = (wordCount / targetWpm) * 60000
+```
+
+For much better timing later, render the corrected transcript with a TTS that returns word
+timestamps and use those as the reference track (which also yields a real pitch contour to
+compare against instead of an LLM guess).
