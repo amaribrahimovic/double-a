@@ -227,7 +227,8 @@
                 "type": "object",
                 "required": [
                   "script",
-                  "intent"
+                  "intent",
+                  "gender"
                 ],
                 "properties": {
                   "script": {
@@ -279,6 +280,22 @@
                         "type": "number"
                       }
                     }
+                  },
+                  "gender": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "male"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "female"
+                        ]
+                      }
+                    ]
                   },
                   "language": {
                     "default": "en",
@@ -547,7 +564,8 @@
                       "required": [
                         "headline",
                         "supportingStats",
-                        "coaching"
+                        "coaching",
+                        "fullBreakdown"
                       ],
                       "properties": {
                         "headline": {
@@ -702,6 +720,40 @@
                             "audienceNote": {
                               "description": "One line tying the delivery to the target audience (Claude).",
                               "type": "string"
+                            }
+                          }
+                        },
+                        "fullBreakdown": {
+                          "description": "Per-segment breakdown of the mistakes made, one entry per segment (Claude).",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "text",
+                              "mistakes",
+                              "note"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minimum": 0,
+                                "description": "Segment id (matches previousData.segments).",
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "mistakes": {
+                                "description": "The mistakes made in this segment; empty if it was delivered well.",
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "note": {
+                                "description": "A short per-segment coaching note.",
+                                "type": "string"
+                              }
                             }
                           }
                         }
