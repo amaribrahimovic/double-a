@@ -1,0 +1,65 @@
+{
+  "aiGeneratedData": {
+    "headline": {
+      "type": "deliveryMatch",
+      "label": "Delivery match",
+      "score": 79,
+      "verdict": "You nailed the motivational, high-energy push — it just came out a touch flat up top.",
+      "comparedTo": {
+        "deliveryEmotion": ["motivational"],
+        "energy": "high"
+      }
+    },
+    "supportingStats": {
+      "pitchMatch": {
+        "score": 88,
+        "label": "Pitch match"
+      },
+      "pace": {
+        "score": 74,
+        "label": "Pace",
+        "actualWpm": 152,
+        "targetWpm": 165,
+        "verdict": "slightly slow"
+      }
+    },
+    "coaching": {
+      "primary": "Lift your pitch on \"stop scrolling\" — that flat spot is what's dragging the hook down.",
+      "audienceNote": "For a Gen-Z audience, pick the pace up a beat so it doesn't read too polished."
+    },
+    "fullBreakdown": [
+      {
+        "id": 0,
+        "text": "Stop scrolling — this one's for you.",
+        "mistakes": [
+          "Pitch stayed flat on \"stop scrolling\" where the hook needs a lift.",
+          "Came in a touch slow — the opening should snap."
+        ],
+        "note": "Punch the first two words and let your pitch rise into \"for you\"."
+      },
+      {
+        "id": 1,
+        "text": "Here's the one trick nobody tells you.",
+        "mistakes": [],
+        "note": "Nicely built — the pause before \"nobody\" landed the tension."
+      },
+      {
+        "id": 2,
+        "text": "It changed how I work in a week.",
+        "mistakes": [
+          "Energy dipped on the payoff line where it should peak."
+        ],
+        "note": "Lean into \"changed\" — that's the emotional high point of the take."
+      }
+    ]
+  },
+  "previousData": {
+    "segments": [],
+    "intent": {
+      "deliveryEmotion": ["motivational"],
+      "evokedEmotion": ["inspired"],
+      "audience": ["gen-z"],
+      "energy": 0.6641671316964285
+    }
+  }
+}

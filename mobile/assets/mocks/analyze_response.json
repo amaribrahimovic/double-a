@@ -1,0 +1,368 @@
+{
+  "attemptId": "bcb89091-e4fe-44d9-b4a3-36cf14dccc84",
+  "script": "Okay wait, stop scrolling — you NEED to hear this. Everyone's been gatekeeping this, and I'm literally so tired of it. So here's the tea. That thing you've been putting off for like three weeks? The one living rent-free in your head? Yeah. Do it today. Not tomorrow, not \"when you're ready\" — today. Because \"ready\" is not coming, bestie; that's the plot twist nobody tells you. Future you is literally begging. So this is your sign. Screenshot this, send it to your group chat, and go be that person. Okay, that's it, that's the video. Slay.",
+  "language": "en",
+  "delivery": {
+    "targetWpm": 165,
+    "pitch": {
+      "baseHz": 165,
+      "minHz": 130,
+      "maxHz": 210
+    }
+  },
+  "intent": {
+    "deliveryEmotion": ["motivational"],
+    "evokedEmotion": ["inspired"],
+    "audience": ["gen-z"],
+    "energy": 0.6641671316964285
+  },
+  "segments": [
+    {
+      "id": 0,
+      "text": "Okay wait,",
+      "startMs": 0,
+      "endMs": 727,
+      "emphasis": "medium",
+      "pauseAfterMs": 180,
+      "words": [
+        { "text": "Okay", "startMs": 0, "endMs": 485, "hz": 170 },
+        { "text": "wait,", "startMs": 485, "endMs": 727, "hz": 150 }
+      ]
+    },
+    {
+      "id": 1,
+      "text": "stop scrolling —",
+      "startMs": 907,
+      "endMs": 1998,
+      "emphasis": "high",
+      "pauseAfterMs": 220,
+      "words": [
+        { "text": "stop", "startMs": 907, "endMs": 1180, "hz": 190 },
+        { "text": "scrolling", "startMs": 1180, "endMs": 1725, "hz": 175 },
+        { "text": "—", "startMs": 1725, "endMs": 1998, "hz": 160 }
+      ]
+    },
+    {
+      "id": 2,
+      "text": "you NEED to hear this.",
+      "startMs": 2218,
+      "endMs": 4036,
+      "emphasis": "high",
+      "pauseAfterMs": 300,
+      "words": [
+        { "text": "you", "startMs": 2218, "endMs": 2582, "hz": 165 },
+        { "text": "NEED", "startMs": 2582, "endMs": 2945, "hz": 205 },
+        { "text": "to", "startMs": 2945, "endMs": 3309, "hz": 170 },
+        { "text": "hear", "startMs": 3309, "endMs": 3672, "hz": 185 },
+        { "text": "this.", "startMs": 3672, "endMs": 4036, "hz": 150 }
+      ]
+    },
+    {
+      "id": 3,
+      "text": "Everyone's been gatekeeping this,",
+      "startMs": 4336,
+      "endMs": 5791,
+      "emphasis": "medium",
+      "pauseAfterMs": 180,
+      "words": [
+        { "text": "Everyone's", "startMs": 4336, "endMs": 4918, "hz": 170 },
+        { "text": "been", "startMs": 4918, "endMs": 5064, "hz": 160 },
+        { "text": "gatekeeping", "startMs": 5064, "endMs": 5646, "hz": 190 },
+        { "text": "this,", "startMs": 5646, "endMs": 5791, "hz": 155 }
+      ]
+    },
+    {
+      "id": 4,
+      "text": "and I'm literally so tired of it.",
+      "startMs": 5971,
+      "endMs": 8516,
+      "emphasis": "medium",
+      "pauseAfterMs": 280,
+      "words": [
+        { "text": "and", "startMs": 5971, "endMs": 6202, "hz": 160 },
+        { "text": "I'm", "startMs": 6202, "endMs": 6434, "hz": 165 },
+        { "text": "literally", "startMs": 6434, "endMs": 7359, "hz": 180 },
+        { "text": "so", "startMs": 7359, "endMs": 7591, "hz": 175 },
+        { "text": "tired", "startMs": 7591, "endMs": 8053, "hz": 190 },
+        { "text": "of", "startMs": 8053, "endMs": 8285, "hz": 150 },
+        { "text": "it.", "startMs": 8285, "endMs": 8516, "hz": 140 }
+      ]
+    },
+    {
+      "id": 5,
+      "text": "So here's the tea.",
+      "startMs": 8796,
+      "endMs": 10251,
+      "emphasis": "high",
+      "pauseAfterMs": 320,
+      "words": [
+        { "text": "So", "startMs": 8796, "endMs": 9087, "hz": 170 },
+        { "text": "here's", "startMs": 9087, "endMs": 9669, "hz": 180 },
+        { "text": "the", "startMs": 9669, "endMs": 9960, "hz": 165 },
+        { "text": "tea.", "startMs": 9960, "endMs": 10251, "hz": 195 }
+      ]
+    },
+    {
+      "id": 6,
+      "text": "That thing you've been putting off",
+      "startMs": 10571,
+      "endMs": 12753,
+      "emphasis": "medium",
+      "pauseAfterMs": 150,
+      "words": [
+        { "text": "That", "startMs": 10571, "endMs": 10844, "hz": 165 },
+        { "text": "thing", "startMs": 10844, "endMs": 11117, "hz": 175 },
+        { "text": "you've", "startMs": 11117, "endMs": 11662, "hz": 160 },
+        { "text": "been", "startMs": 11662, "endMs": 11935, "hz": 160 },
+        { "text": "putting", "startMs": 11935, "endMs": 12480, "hz": 175 },
+        { "text": "off", "startMs": 12480, "endMs": 12753, "hz": 170 }
+      ]
+    },
+    {
+      "id": 7,
+      "text": "for like three weeks?",
+      "startMs": 12903,
+      "endMs": 14358,
+      "emphasis": "medium",
+      "pauseAfterMs": 300,
+      "words": [
+        { "text": "for", "startMs": 12903, "endMs": 13194, "hz": 160 },
+        { "text": "like", "startMs": 13194, "endMs": 13776, "hz": 165 },
+        { "text": "three", "startMs": 13776, "endMs": 14067, "hz": 180 },
+        { "text": "weeks?", "startMs": 14067, "endMs": 14358, "hz": 200 }
+      ]
+    },
+    {
+      "id": 8,
+      "text": "The one living rent-free in your head?",
+      "startMs": 14658,
+      "endMs": 17203,
+      "emphasis": "high",
+      "pauseAfterMs": 340,
+      "words": [
+        { "text": "The", "startMs": 14658, "endMs": 14913, "hz": 160 },
+        { "text": "one", "startMs": 14913, "endMs": 15422, "hz": 170 },
+        { "text": "living", "startMs": 15422, "endMs": 15931, "hz": 180 },
+        { "text": "rent-free", "startMs": 15931, "endMs": 16440, "hz": 195 },
+        { "text": "in", "startMs": 16440, "endMs": 16694, "hz": 165 },
+        { "text": "your", "startMs": 16694, "endMs": 16949, "hz": 170 },
+        { "text": "head?", "startMs": 16949, "endMs": 17203, "hz": 205 }
+      ]
+    },
+    {
+      "id": 9,
+      "text": "Yeah.",
+      "startMs": 17543,
+      "endMs": 17907,
+      "emphasis": "high",
+      "pauseAfterMs": 360,
+      "words": [
+        { "text": "Yeah.", "startMs": 17543, "endMs": 17907, "hz": 185 }
+      ]
+    },
+    {
+      "id": 10,
+      "text": "Do it today.",
+      "startMs": 18267,
+      "endMs": 19358,
+      "emphasis": "high",
+      "pauseAfterMs": 340,
+      "words": [
+        { "text": "Do", "startMs": 18267, "endMs": 18540, "hz": 195 },
+        { "text": "it", "startMs": 18540, "endMs": 18813, "hz": 175 },
+        { "text": "today.", "startMs": 18813, "endMs": 19358, "hz": 200 }
+      ]
+    },
+    {
+      "id": 11,
+      "text": "Not tomorrow,",
+      "startMs": 19698,
+      "endMs": 20425,
+      "emphasis": "medium",
+      "pauseAfterMs": 200,
+      "words": [
+        { "text": "Not", "startMs": 19698, "endMs": 19880, "hz": 185 },
+        { "text": "tomorrow,", "startMs": 19880, "endMs": 20425, "hz": 160 }
+      ]
+    },
+    {
+      "id": 12,
+      "text": "not \"when you're ready\" —",
+      "startMs": 20625,
+      "endMs": 22443,
+      "emphasis": "medium",
+      "pauseAfterMs": 220,
+      "words": [
+        { "text": "not", "startMs": 20625, "endMs": 20885, "hz": 180 },
+        { "text": "\"when", "startMs": 20885, "endMs": 21144, "hz": 165 },
+        { "text": "you're", "startMs": 21144, "endMs": 21664, "hz": 160 },
+        { "text": "ready\"", "startMs": 21664, "endMs": 22183, "hz": 170 },
+        { "text": "—", "startMs": 22183, "endMs": 22443, "hz": 155 }
+      ]
+    },
+    {
+      "id": 13,
+      "text": "today.",
+      "startMs": 22663,
+      "endMs": 23027,
+      "emphasis": "high",
+      "pauseAfterMs": 360,
+      "words": [
+        { "text": "today.", "startMs": 22663, "endMs": 23027, "hz": 205 }
+      ]
+    },
+    {
+      "id": 14,
+      "text": "Because \"ready\" is not coming, bestie;",
+      "startMs": 23387,
+      "endMs": 25569,
+      "emphasis": "high",
+      "pauseAfterMs": 300,
+      "words": [
+        { "text": "Because", "startMs": 23387, "endMs": 23982, "hz": 170 },
+        { "text": "\"ready\"", "startMs": 23982, "endMs": 24379, "hz": 185 },
+        { "text": "is", "startMs": 24379, "endMs": 24577, "hz": 160 },
+        { "text": "not", "startMs": 24577, "endMs": 24776, "hz": 195 },
+        { "text": "coming,", "startMs": 24776, "endMs": 25172, "hz": 165 },
+        { "text": "bestie;", "startMs": 25172, "endMs": 25569, "hz": 175 }
+      ]
+    },
+    {
+      "id": 15,
+      "text": "that's the plot twist",
+      "startMs": 25869,
+      "endMs": 27324,
+      "emphasis": "medium",
+      "pauseAfterMs": 150,
+      "words": [
+        { "text": "that's", "startMs": 25869, "endMs": 26233, "hz": 165 },
+        { "text": "the", "startMs": 26233, "endMs": 26597, "hz": 160 },
+        { "text": "plot", "startMs": 26597, "endMs": 26960, "hz": 180 },
+        { "text": "twist", "startMs": 26960, "endMs": 27324, "hz": 190 }
+      ]
+    },
+    {
+      "id": 16,
+      "text": "nobody tells you.",
+      "startMs": 27474,
+      "endMs": 28565,
+      "emphasis": "high",
+      "pauseAfterMs": 320,
+      "words": [
+        { "text": "nobody", "startMs": 27474, "endMs": 28129, "hz": 175 },
+        { "text": "tells", "startMs": 28129, "endMs": 28347, "hz": 185 },
+        { "text": "you.", "startMs": 28347, "endMs": 28565, "hz": 155 }
+      ]
+    },
+    {
+      "id": 17,
+      "text": "Future you is literally begging.",
+      "startMs": 28885,
+      "endMs": 30703,
+      "emphasis": "high",
+      "pauseAfterMs": 340,
+      "words": [
+        { "text": "Future", "startMs": 28885, "endMs": 29381, "hz": 180 },
+        { "text": "you", "startMs": 29381, "endMs": 29546, "hz": 190 },
+        { "text": "is", "startMs": 29546, "endMs": 29711, "hz": 165 },
+        { "text": "literally", "startMs": 29711, "endMs": 30372, "hz": 185 },
+        { "text": "begging.", "startMs": 30372, "endMs": 30703, "hz": 200 }
+      ]
+    },
+    {
+      "id": 18,
+      "text": "So this is your sign.",
+      "startMs": 31043,
+      "endMs": 32861,
+      "emphasis": "high",
+      "pauseAfterMs": 340,
+      "words": [
+        { "text": "So", "startMs": 31043, "endMs": 31407, "hz": 175 },
+        { "text": "this", "startMs": 31407, "endMs": 31770, "hz": 190 },
+        { "text": "is", "startMs": 31770, "endMs": 32134, "hz": 170 },
+        { "text": "your", "startMs": 32134, "endMs": 32497, "hz": 180 },
+        { "text": "sign.", "startMs": 32497, "endMs": 32861, "hz": 205 }
+      ]
+    },
+    {
+      "id": 19,
+      "text": "Screenshot this,",
+      "startMs": 33201,
+      "endMs": 33928,
+      "emphasis": "high",
+      "pauseAfterMs": 180,
+      "words": [
+        { "text": "Screenshot", "startMs": 33201, "endMs": 33686, "hz": 195 },
+        { "text": "this,", "startMs": 33686, "endMs": 33928, "hz": 165 }
+      ]
+    },
+    {
+      "id": 20,
+      "text": "send it to your group chat,",
+      "startMs": 34108,
+      "endMs": 36290,
+      "emphasis": "medium",
+      "pauseAfterMs": 200,
+      "words": [
+        { "text": "send", "startMs": 34108, "endMs": 34472, "hz": 185 },
+        { "text": "it", "startMs": 34472, "endMs": 34835, "hz": 165 },
+        { "text": "to", "startMs": 34835, "endMs": 35199, "hz": 160 },
+        { "text": "your", "startMs": 35199, "endMs": 35563, "hz": 170 },
+        { "text": "group", "startMs": 35563, "endMs": 35926, "hz": 180 },
+        { "text": "chat,", "startMs": 35926, "endMs": 36290, "hz": 175 }
+      ]
+    },
+    {
+      "id": 21,
+      "text": "and go be that person.",
+      "startMs": 36490,
+      "endMs": 38308,
+      "emphasis": "high",
+      "pauseAfterMs": 340,
+      "words": [
+        { "text": "and", "startMs": 36490, "endMs": 36793, "hz": 165 },
+        { "text": "go", "startMs": 36793, "endMs": 37096, "hz": 185 },
+        { "text": "be", "startMs": 37096, "endMs": 37399, "hz": 180 },
+        { "text": "that", "startMs": 37399, "endMs": 37702, "hz": 175 },
+        { "text": "person.", "startMs": 37702, "endMs": 38308, "hz": 200 }
+      ]
+    },
+    {
+      "id": 22,
+      "text": "Okay, that's it,",
+      "startMs": 38648,
+      "endMs": 39739,
+      "emphasis": "medium",
+      "pauseAfterMs": 220,
+      "words": [
+        { "text": "Okay,", "startMs": 38648, "endMs": 39194, "hz": 170 },
+        { "text": "that's", "startMs": 39194, "endMs": 39466, "hz": 160 },
+        { "text": "it,", "startMs": 39466, "endMs": 39739, "hz": 150 }
+      ]
+    },
+    {
+      "id": 23,
+      "text": "that's the video.",
+      "startMs": 39959,
+      "endMs": 41050,
+      "emphasis": "medium",
+      "pauseAfterMs": 260,
+      "words": [
+        { "text": "that's", "startMs": 39959, "endMs": 40232, "hz": 165 },
+        { "text": "the", "startMs": 40232, "endMs": 40505, "hz": 155 },
+        { "text": "video.", "startMs": 40505, "endMs": 41050, "hz": 175 }
+      ]
+    },
+    {
+      "id": 24,
+      "text": "Slay.",
+      "startMs": 41310,
+      "endMs": 41674,
+      "emphasis": "high",
+      "pauseAfterMs": 0,
+      "words": [
+        { "text": "Slay.", "startMs": 41310, "endMs": 41674, "hz": 205 }
+      ]
+    }
+  ]
+}
