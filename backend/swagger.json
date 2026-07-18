@@ -1,0 +1,715 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Karaoke Delivery Coach API",
+    "description": "Transcript analysis and delivery scoring for the karaoke-style delivery-coaching app. See /docs in the repo for the design context.",
+    "version": "0.1.0"
+  },
+  "components": {
+    "schemas": {}
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness probe.",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "uptime",
+                    "timestamp"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    },
+                    "uptime": {
+                      "description": "Process uptime in seconds.",
+                      "type": "number"
+                    },
+                    "timestamp": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/db": {
+      "get": {
+        "summary": "Postgres connectivity check.",
+        "tags": [
+          "system"
+        ],
+        "description": "Runs `SELECT now()` against Neon to confirm the database is reachable.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "now"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    },
+                    "now": {
+                      "description": "Database server time.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/intent": {
+      "post": {
+        "summary": "Grammar-check a script (optional) and suggest a delivery intent.",
+        "tags": [
+          "scripting"
+        ],
+        "description": "shouldModify=true grammar-corrects the script (never the content); false returns it unchanged. Returns up to 4 ranked options each for deliveryEmotion, evokedEmotion, and audience (index 0 = top recommendation), plus a 0–1 energy level. Falls back to a deterministic stub when AI_API_KEY is unset.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "script",
+                  "shouldModify"
+                ],
+                "properties": {
+                  "script": {
+                    "minLength": 1,
+                    "maxLength": 5000,
+                    "description": "The creator's script.",
+                    "type": "string"
+                  },
+                  "shouldModify": {
+                    "description": "If true, AI corrects ONLY the grammar of the script (not the wording or content). If false, the script is returned exactly as submitted.",
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "script",
+                    "intent"
+                  ],
+                  "properties": {
+                    "script": {
+                      "description": "The script — grammar-corrected when shouldModify is true, otherwise unchanged.",
+                      "type": "string"
+                    },
+                    "intent": {
+                      "type": "object",
+                      "required": [
+                        "deliveryEmotion",
+                        "evokedEmotion",
+                        "audience",
+                        "energy"
+                      ],
+                      "properties": {
+                        "deliveryEmotion": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "evokedEmotion": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "energy": {
+                          "minimum": 0,
+                          "maximum": 1,
+                          "description": "Overall energy of the delivery, from 0 (calm/low) to 1 (high/intense).",
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analyze": {
+      "post": {
+        "summary": "Turn a script + chosen intent into a karaoke delivery plan.",
+        "tags": [
+          "analysis"
+        ],
+        "description": "Takes the confirmed script and the intent chosen in POST /api/v1/intent. Claude splits the script into segments and each segment into words with a per-word target pitch (hz) (src/services/claude.ts); all timing (segment + word startMs/endMs) is computed server-side from word counts and targetWpm. Mints an attemptId and stores the plan for scoring. Falls back to a deterministic stub when AI_API_KEY is unset.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "script",
+                  "intent"
+                ],
+                "properties": {
+                  "script": {
+                    "minLength": 1,
+                    "maxLength": 5000,
+                    "description": "The creator's confirmed script.",
+                    "type": "string"
+                  },
+                  "intent": {
+                    "type": "object",
+                    "required": [
+                      "deliveryEmotion",
+                      "evokedEmotion",
+                      "audience",
+                      "energy"
+                    ],
+                    "properties": {
+                      "deliveryEmotion": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "evokedEmotion": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "audience": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "energy": {
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Overall energy of the delivery, from 0 (calm/low) to 1 (high/intense).",
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "language": {
+                    "default": "en",
+                    "type": "string"
+                  },
+                  "targetWpm": {
+                    "minimum": 60,
+                    "maximum": 300,
+                    "description": "Optional pace override (WPM); if omitted the AI picks a pace from the intent.",
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "script",
+                    "language",
+                    "delivery",
+                    "intent",
+                    "segments"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "description": "Ties this plan to the later scoring call.",
+                      "type": "string"
+                    },
+                    "script": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    },
+                    "delivery": {
+                      "type": "object",
+                      "required": [
+                        "targetWpm",
+                        "pitch"
+                      ],
+                      "properties": {
+                        "targetWpm": {
+                          "type": "integer"
+                        },
+                        "pitch": {
+                          "type": "object",
+                          "required": [
+                            "baseHz",
+                            "minHz",
+                            "maxHz"
+                          ],
+                          "properties": {
+                            "baseHz": {
+                              "type": "number"
+                            },
+                            "minHz": {
+                              "type": "number"
+                            },
+                            "maxHz": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "intent": {
+                      "type": "object",
+                      "required": [
+                        "deliveryEmotion",
+                        "evokedEmotion",
+                        "audience",
+                        "energy"
+                      ],
+                      "properties": {
+                        "deliveryEmotion": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "evokedEmotion": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "description": "AI-suggested options, best-first (index 0 is the top recommendation).",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "energy": {
+                          "minimum": 0,
+                          "maximum": 1,
+                          "description": "Overall energy of the delivery, from 0 (calm/low) to 1 (high/intense).",
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "segments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "text",
+                          "startMs",
+                          "endMs",
+                          "emphasis",
+                          "pauseAfterMs",
+                          "words"
+                        ],
+                        "properties": {
+                          "id": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "startMs": {
+                            "minimum": 0,
+                            "description": "Computed on the server from word counts and targetWpm.",
+                            "type": "integer"
+                          },
+                          "endMs": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "emphasis": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "low"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "medium"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "high"
+                                ]
+                              }
+                            ]
+                          },
+                          "pauseAfterMs": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "words": {
+                            "description": "The segment split into words, each with server-computed timing and a target pitch.",
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "text",
+                                "startMs",
+                                "endMs",
+                                "hz"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string"
+                                },
+                                "startMs": {
+                                  "minimum": 0,
+                                  "description": "Computed on the server.",
+                                  "type": "integer"
+                                },
+                                "endMs": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "hz": {
+                                  "description": "Target pitch (F0) for this word — the note the user traces.",
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attempts/{attemptId}/score": {
+      "post": {
+        "summary": "Score a recording against the stored delivery plan.",
+        "tags": [
+          "analysis"
+        ],
+        "description": "Retrieves the plan by attemptId, scores pitch (shape) and pace (duration) per segment, and returns a stubbed emotion block. Production adds an audio upload + multimodal pass.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "segments"
+                ],
+                "properties": {
+                  "segments": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "measuredPitchContour",
+                        "actualDurationMs"
+                      ],
+                      "properties": {
+                        "id": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "measuredPitchContour": {
+                          "description": "F0 (Hz) the app measured for this segment (per frame or resampled).",
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        },
+                        "actualDurationMs": {
+                          "minimum": 0,
+                          "description": "How long the user actually took on this segment.",
+                          "type": "integer"
+                        },
+                        "meanRms": {
+                          "description": "Mean loudness/energy for this segment.",
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "attemptId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "pitchScore",
+                    "paceScore",
+                    "overallScore",
+                    "emotion",
+                    "perSegment"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "pitchScore": {
+                      "description": "0-100 aggregate pitch score.",
+                      "type": "number"
+                    },
+                    "paceScore": {
+                      "description": "0-100 aggregate pace score.",
+                      "type": "number"
+                    },
+                    "overallScore": {
+                      "description": "Weighted combined score (objective signals weighted higher).",
+                      "type": "number"
+                    },
+                    "emotion": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "intendedEmotion"
+                      ],
+                      "properties": {
+                        "status": {
+                          "description": "`pending` in the boilerplate — the async multimodal pass is not wired up yet.",
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "done"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "skipped"
+                              ]
+                            }
+                          ]
+                        },
+                        "intendedEmotion": {
+                          "description": "The target from the stored delivery plan.",
+                          "type": "string"
+                        },
+                        "detectedEmotion": {
+                          "type": "string"
+                        },
+                        "feedback": {
+                          "description": "Natural-language coaching from the emotion pass.",
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "perSegment": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "pitchScore",
+                          "paceScore"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "pitchScore": {
+                            "description": "0-100, how well the pitch shape matched.",
+                            "type": "number"
+                          },
+                          "paceScore": {
+                            "description": "0-100, how close the duration was to target.",
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000"
+    }
+  ],
+  "tags": [
+    {
+      "name": "system",
+      "description": "Health and diagnostics."
+    },
+    {
+      "name": "scripting",
+      "description": "Script grammar-check and delivery-intent suggestions."
+    },
+    {
+      "name": "analysis",
+      "description": "Transcript analysis and delivery scoring."
+    }
+  ]
+}
