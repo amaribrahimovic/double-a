@@ -27,6 +27,7 @@ export default fp(
           { name: 'system', description: 'Health and diagnostics.' },
           { name: 'scripting', description: 'Script grammar-check and delivery-intent suggestions.' },
           { name: 'analysis', description: 'Transcript analysis and delivery scoring.' },
+          { name: 'demo', description: 'Text-to-speech demo of the delivery plan.' },
         ],
       },
     });
