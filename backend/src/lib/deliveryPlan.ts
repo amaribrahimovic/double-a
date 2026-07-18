@@ -18,7 +18,29 @@ import { claude } from '../services/claude.js';
 
 type Level = 'low' | 'medium' | 'high';
 
-const DEFAULT_BASE_HZ = 180;
+/**
+ * Average speaking-pitch (F0) bands by gender. Claude is told to stay inside the speaker's band,
+ * and the server clamps every word pitch to it so the plan always sits in a natural range.
+ */
+const GENDER_PITCH = {
+  male: { minHz: 85, maxHz: 180 },
+  female: { minHz: 165, maxHz: 255 },
+} as const;
+
+interface PitchRange {
+  baseHz: number;
+  minHz: number;
+  maxHz: number;
+}
+
+function pitchRangeFor(gender: 'male' | 'female'): PitchRange {
+  const { minHz, maxHz } = GENDER_PITCH[gender];
+  return { baseHz: Math.round((minHz + maxHz) / 2), minHz, maxHz };
+}
+
+function clampHz(hz: number, range: PitchRange): number {
+  return Math.min(range.maxHz, Math.max(range.minHz, hz));
+}
 
 /** What Claude returns; the server adds ids, all timing, the attemptId, and echoes script/intent. */
 interface DeliveryPlanDraft {
@@ -96,7 +118,8 @@ const SYSTEM_PROMPT = [
   '  chunks a line. The segment texts, concatenated in order, must reconstruct the script.',
   '- Split each segment into its individual words (in order).',
   '- For each WORD, give a target pitch "hz": the note the creator should hit, tracing the',
-  '  intended melody of the line. Keep it in a natural speaking range (roughly 120–220 Hz).',
+  "  intended melody of the line. Keep EVERY hz within the speaker's pitch range given in the",
+  '  request (it depends on the speaker\'s gender).',
   '- For each SEGMENT, choose an emphasis (low | medium | high) and a pauseAfterMs (a short beat',
   '  after it). Let the chosen intent shape the melody, emphasis, and pacing (higher energy →',
   '  faster targetWpm and a wider pitch range).',
@@ -111,9 +134,10 @@ const SYSTEM_PROMPT = [
  * echo the request's script + intent. Throws on failure; the route decides whether to fall back.
  */
 export async function generateDeliveryPlan(body: AnalyzeBody): Promise<DeliveryPlan> {
+  const range = pitchRangeFor(body.gender);
   const draft = await claude.generateJSON<DeliveryPlanDraft>({
     system: SYSTEM_PROMPT,
-    prompt: buildUserPrompt(body),
+    prompt: buildUserPrompt(body, range),
     schema: DELIVERY_PLAN_SCHEMA,
   });
 
@@ -124,9 +148,10 @@ export async function generateDeliveryPlan(body: AnalyzeBody): Promise<DeliveryP
     attemptId: randomUUID(),
     script: body.script,
     language: body.language ?? 'en',
-    delivery: { targetWpm, pitch: draft.delivery.pitch },
+    // Pitch band comes from the speaker's gender (not Claude); word pitches are clamped to it.
+    delivery: { targetWpm, pitch: range },
     intent: body.intent,
-    segments: withServerTiming(draft.segments, targetWpm),
+    segments: withServerTiming(draft.segments, targetWpm, range),
   };
 }
 
@@ -136,17 +161,18 @@ export async function generateDeliveryPlan(body: AnalyzeBody): Promise<DeliveryP
  */
 export function buildDeliveryPlan(body: AnalyzeBody): DeliveryPlan {
   const targetWpm = body.targetWpm ?? 150;
+  const range = pitchRangeFor(body.gender);
   const script = normalizeScript(body.script);
 
   const rawSegments = splitIntoSegments(script).map((chunk, i) => {
     const text = chunk.trim();
     const wordTexts = text.split(/\s+/).filter(Boolean);
-    const pitches = wordPitches(DEFAULT_BASE_HZ, wordTexts.length);
+    const pitches = wordPitches(range.baseHz, wordTexts.length);
     return {
       text,
       emphasis: (i === 0 ? 'medium' : 'low') as Level,
       pauseAfterMs: /[.!?]$/.test(text) ? 250 : 120,
-      words: wordTexts.map((wt, j) => ({ text: wt, hz: pitches[j] ?? DEFAULT_BASE_HZ })),
+      words: wordTexts.map((wt, j) => ({ text: wt, hz: pitches[j] ?? range.baseHz })),
     };
   });
 
@@ -154,12 +180,9 @@ export function buildDeliveryPlan(body: AnalyzeBody): DeliveryPlan {
     attemptId: randomUUID(),
     script,
     language: body.language ?? 'en',
-    delivery: {
-      targetWpm,
-      pitch: { baseHz: DEFAULT_BASE_HZ, minHz: DEFAULT_BASE_HZ - 40, maxHz: DEFAULT_BASE_HZ + 60 },
-    },
+    delivery: { targetWpm, pitch: range },
     intent: body.intent,
-    segments: withServerTiming(rawSegments, targetWpm),
+    segments: withServerTiming(rawSegments, targetWpm, range),
   };
 }
 
@@ -172,12 +195,13 @@ export function buildDeliveryPlan(body: AnalyzeBody): DeliveryPlan {
 function withServerTiming(
   rawSegments: DeliveryPlanDraft['segments'],
   targetWpm: number,
+  range: PitchRange,
 ): Segment[] {
   let cursorMs = 0;
 
   return rawSegments.map((seg, i) => {
     const text = seg.text.trim();
-    const rawWords = seg.words.length > 0 ? seg.words : [{ text, hz: DEFAULT_BASE_HZ }];
+    const rawWords = seg.words.length > 0 ? seg.words : [{ text, hz: range.baseHz }];
 
     const segmentDurationMs = Math.max(300, Math.round((rawWords.length / targetWpm) * 60_000));
     const startMs = cursorMs;
@@ -192,7 +216,8 @@ function withServerTiming(
       cumWeight += weights[j] as number;
       const wordEnd =
         j === rawWords.length - 1 ? endMs : startMs + Math.round(segmentDurationMs * (cumWeight / totalWeight));
-      return { text: w.text, startMs: wordStart, endMs: wordEnd, hz: Math.round(w.hz) };
+      // Clamp to the speaker's gender pitch band (the AI is asked to stay in it; this guarantees it).
+      return { text: w.text, startMs: wordStart, endMs: wordEnd, hz: clampHz(Math.round(w.hz), range) };
     });
 
     const pauseAfterMs = seg.pauseAfterMs ?? (/[.!?]$/.test(text) ? 250 : 120);
@@ -202,13 +227,14 @@ function withServerTiming(
   });
 }
 
-function buildUserPrompt(body: AnalyzeBody): string {
+function buildUserPrompt(body: AnalyzeBody, range: PitchRange): string {
   const lines = [
     'Script:',
     '"""',
     body.script,
     '"""',
     `Chosen intent (JSON): ${JSON.stringify(body.intent)}`,
+    `Speaker gender: ${body.gender}. Keep every word pitch (hz) within ${range.minHz}–${range.maxHz} Hz.`,
     `Language: ${body.language ?? 'en'}.`,
   ];
   if (body.targetWpm) {

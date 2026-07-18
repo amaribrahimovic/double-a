@@ -53,7 +53,9 @@ delivery against exactly what the creator picked here.
 `POST /api/v1/analyze` takes the confirmed **script** + the chosen **intent** and returns a timed,
 karaoke-ready plan.
 
-- **Input:** `{ script, intent }` (plus optional `language` and a `targetWpm` override).
+- **Input:** `{ script, intent, gender }` (plus optional `language` and a `targetWpm` override).
+  `gender` (`male` | `female`) sets the target pitch band — **male ≈ 85–180 Hz, female ≈ 165–255 Hz** —
+  which the AI generates within and the server clamps to.
 - **Output:** `{ attemptId, script, language, delivery, intent, segments }`, where each segment is
   split into **words**, and every word carries `startMs`/`endMs` + a target pitch `hz`.
 

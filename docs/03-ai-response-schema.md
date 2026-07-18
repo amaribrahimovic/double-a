@@ -17,10 +17,14 @@ on a schedule, the user traces a pitch line word by word).
     "audience": ["gen-z"],
     "energy": 0.8
   },
+  "gender": "female",               // "male" | "female" — sets the target pitch band (F0 differs by gender)
   "language": "en",                 // optional, defaults to "en"
   "targetWpm": 150                  // optional pace override; else the AI picks from the intent
 }
 ```
+
+`gender` picks the pitch band the plan is generated in — **male ≈ 85–180 Hz, female ≈ 165–255 Hz**.
+Claude is told to keep every word pitch inside the band, and the server clamps to it to guarantee it.
 
 ## Response
 

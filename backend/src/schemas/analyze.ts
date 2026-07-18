@@ -15,6 +15,10 @@ import { Intent } from './intent.js';
 
 const Level = Type.Union([Type.Literal('low'), Type.Literal('medium'), Type.Literal('high')]);
 
+/** Speaker gender — drives the target pitch band (males and females sit in different F0 ranges). */
+export const Gender = Type.Union([Type.Literal('male'), Type.Literal('female')]);
+export type Gender = Static<typeof Gender>;
+
 export const Word = Type.Object({
   text: Type.String(),
   startMs: Type.Integer({ minimum: 0, description: 'Computed on the server.' }),
@@ -57,6 +61,7 @@ export type DeliveryPlan = Static<typeof DeliveryPlan>;
 export const AnalyzeBody = Type.Object({
   script: Type.String({ minLength: 1, maxLength: 5000, description: "The creator's confirmed script." }),
   intent: Intent,
+  gender: Gender,
   language: Type.Optional(Type.String({ default: 'en' })),
   targetWpm: Type.Optional(
     Type.Integer({

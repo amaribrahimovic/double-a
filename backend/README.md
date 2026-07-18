@@ -63,7 +63,7 @@ curl -s http://localhost:3000/api/v1/intent \
 # 2) Turn a script + chosen intent into a delivery plan — note the attemptId.
 curl -s http://localhost:3000/api/v1/analyze \
   -H 'content-type: application/json' \
-  -d '{"script":"Hey guys, here is the one trick nobody tells you. Watch this.","intent":{"deliveryEmotion":["playful","confident"],"evokedEmotion":["curious","amused"],"audience":["gen-z"],"energy":0.8}}'
+  -d '{"script":"Hey guys, here is the one trick nobody tells you. Watch this.","intent":{"deliveryEmotion":["playful","confident"],"evokedEmotion":["curious","amused"],"audience":["gen-z"],"energy":0.8},"gender":"female"}'
 
 # 3) Analyze a recording against the plan (multipart: WAV + segments + intent).
 #    take.wav must be 16 kHz mono WAV; segments come from step 2's response.
