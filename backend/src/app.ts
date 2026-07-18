@@ -5,9 +5,11 @@ import cors from '@fastify/cors';
 import { config } from './config.js';
 import swaggerPlugin from './plugins/swagger.js';
 import postgresPlugin from './plugins/postgres.js';
+import multipartPlugin from './plugins/multipart.js';
 import healthRoutes from './routes/health.js';
 import intentRoutes from './routes/intent.js';
 import analyzeRoutes from './routes/analyze.js';
+import analyzeDeliveryRoutes from './routes/analyzeDelivery.js';
 import scoreRoutes from './routes/score.js';
 
 /**
@@ -26,6 +28,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(sensible); // reply.notFound(), httpErrors, etc.
   await app.register(cors, { origin: true });
   await app.register(swaggerPlugin);
+  await app.register(multipartPlugin); // multipart/form-data body parsing (audio upload)
   await app.register(postgresPlugin); // decorates app.pg (pooled connection to Neon)
 
   // Routes.
@@ -34,6 +37,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     async (api) => {
       await api.register(intentRoutes);
       await api.register(analyzeRoutes);
+      await api.register(analyzeDeliveryRoutes);
       await api.register(scoreRoutes);
     },
     { prefix: '/api/v1' },

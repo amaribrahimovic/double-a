@@ -50,7 +50,10 @@ ask about the emotion" does not work as stated. Three realistic paths, in rough 
    `intent` to produce the coaching prose. Claude can't *hear* the audio, but
    it's strong at turning extracted prosodic features into natural-language guidance. This keeps
    the coaching model in the Claude family that the backend already targets. Current model:
-   `claude-opus-4-8` (see `backend/src/config.ts`, `AI_MODEL`).
+   `claude-opus-4-8` (see `backend/src/config.ts`, `AI_MODEL`). **✅ This is the path
+   `POST /api/v1/analyze-delivery` implements** — the backend decodes the WAV and extracts F0/RMS/
+   speaking-rate server-side (`src/lib/audioFeatures.ts`, YIN pitch detection), scores it with
+   `src/lib/scoring.ts`, and Claude writes the verdict + coaching (`src/lib/deliveryCoaching.ts`).
 
 3. **Dedicated SER model** — a wav2vec2 emotion checkpoint (or a prosody API like Hume) behind
    a small Python microservice the backend calls. More consistent and cheaper at scale, but
@@ -64,11 +67,16 @@ SER is noisy and culturally variable. Surface directional guidance ("try more en
 hook"), not a precise-looking score ("emotion: 62%") — users argue with numbers that feel
 wrong. Weight the objective pitch/pace signals higher in the combined score.
 
-## Where the boilerplate stands
+## Where the backend stands
 
-`POST /api/v1/attempts/:attemptId/score` currently:
+Two scoring surfaces:
 
-- **computes pitch/pace scores** by comparing the client-sent measured curves against the
-  stored plan (`src/lib/scoring.ts`), and
-- returns an **emotion stub** (`status: "pending"`, echoing the intended emotion) with a TODO
-  to wire up path 1/2/3 and accept the audio upload.
+- `POST /api/v1/analyze-delivery` (audio) — **path 2, implemented.** The server decodes the WAV,
+  extracts F0/RMS/speaking-rate (`src/lib/audioFeatures.ts`), scores pitch & pace
+  (`src/lib/scoring.ts`), estimates an energy/liveliness match, and Claude writes the coaching
+  (`src/lib/deliveryCoaching.ts`). "Delivery match" for now is prosody-based (energy, pitch
+  movement, pace vs the intended energy) — genuine speech-emotion recognition (path 1's
+  audio-native model, or path 3's SER) is the upgrade.
+- `POST /api/v1/attempts/:attemptId/score` (JSON metrics) — **computes pitch/pace scores** from
+  the client-sent measured curves against the stored plan (`src/lib/scoring.ts`), and returns an
+  **emotion stub** (`status: "pending"`). Kept as the lightweight on-device-metrics path.

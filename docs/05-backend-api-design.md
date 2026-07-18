@@ -10,7 +10,8 @@ Fastify (Node.js) + TypeScript, with Swagger/OpenAPI at `/docs`. Endpoints are v
 | GET    | `/health`                              | Liveness probe.                                     |
 | POST   | `/api/v1/intent`                       | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
 | POST   | `/api/v1/analyze`                      | Script + chosen intent → timed delivery plan, split to words (+ mints `attemptId`). |
-| POST   | `/api/v1/attempts/:attemptId/score`    | Recording metrics → combined pitch/pace/emotion score. |
+| POST   | `/api/v1/analyze-delivery`             | Recording (audio) + segments + intent → delivery-match + coaching (server DSP + Claude). |
+| POST   | `/api/v1/attempts/:attemptId/score`    | Recording metrics (JSON) → combined pitch/pace/emotion score. |
 
 Interactive docs: `GET /docs`. Raw OpenAPI JSON: `GET /docs/json`.
 
@@ -59,6 +60,28 @@ Claude does the language work (segment/word split, emphasis, per-word pitch, ove
 range); the **server computes all timing** and mints/stores the `attemptId`. Full request/response
 shape and the LLM-vs-server split are in [03-ai-response-schema.md](03-ai-response-schema.md).
 
+## The delivery-analysis step (third call from the app)
+
+`POST /api/v1/analyze-delivery` takes the **recording** and grades it against the plan. It's
+`multipart/form-data` and self-contained (segments + intent travel in the request, not an
+`attemptId`).
+
+- **Input** (multipart): `audio` (WAV, 16 kHz mono preferred) · `segments` (JSON, the plan's
+  segments) · `intent` (JSON, the chosen intent).
+- **Output:** `{ aiGeneratedData: { headline, supportingStats, coaching }, previousData: { segments, intent } }`.
+  `headline` is the overall delivery-match (score + verdict + what it was compared to);
+  `supportingStats` holds `pitchMatch` and `pace` (with `actualWpm`/`targetWpm`); `coaching` is
+  the prose.
+
+**Claude has no audio input**, so the work splits (see [04-voice-analysis.md](04-voice-analysis.md)):
+the **server** decodes the WAV and extracts F0 (pitch), RMS (energy), and speaking rate
+(`src/lib/audioFeatures.ts`), computes every number by reusing `src/lib/scoring.ts`, and **Claude
+writes only the prose** (`headline.verdict`, `coaching.*`) from those numbers + the intent + the
+script — it never sees the audio and never emits a score. A deterministic stub covers the
+no-key/failure path, as with the other AI steps. `targetWpm` is derived from the segment timings;
+`actualWpm` from the measured voiced duration. Bad/undecodable audio → 415; malformed
+`segments`/`intent` JSON → 400.
+
 ## The attempt-ID handoff
 
 The whole design hinges on tying the *analysis* output to the *scoring* input:
@@ -87,33 +110,34 @@ handoff and objective scoring are demonstrated. Production adds the audio.
 - Pitch is scored per segment against its **target contour = the segment's per-word `hz` values**
   (shape, normalized to each speaker's mean); pace against the segment's target duration.
 
-## Audio format (for when audio upload is added)
+## Audio format
 
+`POST /api/v1/analyze-delivery` accepts the clip as `multipart/form-data` (`@fastify/multipart`).
 Clips are TikTok-length (seconds), so don't overthink compression:
 
-- **Record 16 kHz mono** — the standard input rate for speech/emotion models and plenty for
-  pitch (voice F0 tops out around 300 Hz).
-- Prefer **WAV or FLAC** (lossless) at that length — a few hundred KB, and lossless keeps the
-  prosody cues clean.
-- Avoid aggressive low-bitrate AAC/Opus, which can smear the exact prosody cues the emotion
-  model reads.
-
-When added, the upload path becomes `multipart/form-data` (`@fastify/multipart`) carrying the
-clip + `attemptId`, with the on-device pitch curve sent alongside so the backend cross-checks
-rather than recomputes.
+- **Record 16 kHz mono WAV** — the standard input rate for speech/pitch (voice F0 tops out around
+  300 Hz), and what the server's WAV decoder expects.
+- Prefer **WAV** (lossless PCM) at that length — a few hundred KB, and lossless keeps the prosody
+  cues clean.
+- ⚠️ **The server only decodes WAV/PCM today.** Mobile recorders (e.g. Flutter `record`) often
+  default to **AAC/m4a**, which is rejected with 415 — configure the recorder to emit 16 kHz mono
+  WAV, or add server-side transcoding (`ffmpeg`) later. Also avoid aggressive low-bitrate AAC/Opus,
+  which smears the exact prosody cues the analysis reads.
 
 ## The backend AI
 
-The text-based AI steps call **Claude** through one reusable service
+The AI steps call **Claude** through one reusable service
 ([`src/services/claude.ts`](../backend/src/services/claude.ts)) — configured by `AI_API_KEY` /
 `AI_MODEL` (default `claude-opus-4-8`):
 
-- `src/lib/scriptIntent.ts` — grammar pass + intent suggestions (`/intent`), and
-- `src/lib/deliveryPlan.ts` — transcript → delivery plan (`/analyze`).
+- `src/lib/scriptIntent.ts` — grammar pass + intent suggestions (`/intent`),
+- `src/lib/deliveryPlan.ts` — script → delivery plan (`/analyze`), and
+- `src/lib/deliveryCoaching.ts` — coaching prose over the server-extracted audio features
+  (`/analyze-delivery`); the numbers come from DSP + `src/lib/scoring.ts`, never Claude.
 
 Each has a **deterministic fallback** used when `AI_API_KEY` is unset or a call fails, so every
 endpoint still returns a valid, schema-conformant response without a key.
 
-Still stubbed: the **emotion pass** in `src/routes/score.ts` returns `status: "pending"`. It
-needs the *audio* (or extracted acoustic features), which Claude can't take directly — see
-[04-voice-analysis.md](04-voice-analysis.md) for why, and the paths to wire it up.
+Still stubbed: the **emotion pass** in the JSON `src/routes/score.ts` returns `status: "pending"`
+— the richer audio-based coaching now lives in `/analyze-delivery` (see
+[04-voice-analysis.md](04-voice-analysis.md)).

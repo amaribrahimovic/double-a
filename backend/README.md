@@ -44,7 +44,8 @@ Then open **http://localhost:3000/docs** for the interactive Swagger UI. Other s
 | GET    | `/health/db`                        | Postgres connectivity check (`SELECT now()`).    |
 | POST   | `/api/v1/intent`                    | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
 | POST   | `/api/v1/analyze`                   | Script + intent → delivery plan, split to words (mints `attemptId`). |
-| POST   | `/api/v1/attempts/:attemptId/score` | Recording metrics → combined pitch/pace/emotion. |
+| POST   | `/api/v1/analyze-delivery`          | Recording (WAV) + segments + intent → delivery-match + coaching (DSP + Claude). |
+| POST   | `/api/v1/attempts/:attemptId/score` | Recording metrics (JSON) → combined pitch/pace/emotion. |
 | GET    | `/docs`                             | Swagger UI.                                      |
 | GET    | `/docs/json`                        | Raw OpenAPI JSON.                                |
 
@@ -61,7 +62,14 @@ curl -s http://localhost:3000/api/v1/analyze \
   -H 'content-type: application/json' \
   -d '{"script":"Hey guys, here is the one trick nobody tells you. Watch this.","intent":{"deliveryEmotion":["playful","confident"],"evokedEmotion":["curious","amused"],"audience":["gen-z"],"energy":0.8}}'
 
-# 3) Score a recording against that plan (use the attemptId from step 2).
+# 3) Analyze a recording against the plan (multipart: WAV + segments + intent).
+#    take.wav must be 16 kHz mono WAV; segments come from step 2's response.
+curl -s http://localhost:3000/api/v1/analyze-delivery \
+  -F audio=@take.wav \
+  -F 'segments=[{"id":0,"text":"hey there","startMs":0,"endMs":800,"emphasis":"medium","pauseAfterMs":120,"words":[{"text":"hey","startMs":0,"endMs":400,"hz":200},{"text":"there","startMs":400,"endMs":800,"hz":205}]}]' \
+  -F 'intent={"deliveryEmotion":["playful","confident"],"evokedEmotion":["curious"],"audience":["gen-z"],"energy":0.8}'
+
+# 3b) Or score client-measured metrics as JSON (use the attemptId from step 2).
 curl -s http://localhost:3000/api/v1/attempts/<attemptId>/score \
   -H 'content-type: application/json' \
   -d '{"segments":[{"id":0,"measuredPitchContour":[180,200,210],"actualDurationMs":700}]}'
@@ -77,22 +85,27 @@ src/
   plugins/
     swagger.ts         # @fastify/swagger + swagger-ui
     postgres.ts        # @fastify/postgres → decorates app.pg (pooled Neon connection)
+    multipart.ts       # @fastify/multipart (audio upload for /analyze-delivery)
   db/
     connection.ts      # the Postgres connection string (hardcoded on purpose — see Database)
   routes/
     health.ts          # GET /health, GET /health/db
     intent.ts          # POST /api/v1/intent
     analyze.ts         # POST /api/v1/analyze
+    analyzeDelivery.ts # POST /api/v1/analyze-delivery
     score.ts           # POST /api/v1/attempts/:attemptId/score
   schemas/             # TypeBox schemas (validation + OpenAPI + TS types)
-    common.ts intent.ts analyze.ts score.ts
+    common.ts intent.ts analyze.ts deliveryAnalysis.ts score.ts
   services/
     claude.ts          # reusable Claude (Anthropic) client + structured-JSON helper
   lib/
     attemptStore.ts    # in-memory attemptId -> delivery plan (swap for Redis/DB)
     scriptIntent.ts    # /intent: Claude grammar pass + intent suggestions (+ stub fallback)
     deliveryPlan.ts    # /analyze: Claude script+intent -> plan, segments -> words (+ stub fallback)
-    scoring.ts         # objective pitch/pace scoring
+    audioFeatures.ts   # /analyze-delivery: WAV decode + F0 (YIN) / RMS / voiced-duration DSP
+    deliveryAnalysis.ts# /analyze-delivery: orchestrator — DSP -> scores -> coaching -> response
+    deliveryCoaching.ts# /analyze-delivery: Claude coaching prose over the numbers (+ stub fallback)
+    scoring.ts         # objective pitch/pace scoring (shared by /analyze-delivery and /score)
 ```
 
 ## Database
@@ -116,12 +129,18 @@ verifies against the system CA store (Neon uses publicly-trusted certs) — no e
 ## What's real vs. stubbed
 
 - **Real:** the Fastify app, schema-validated endpoints, Swagger docs, the attempt-ID handoff,
-  the objective pitch/pace scoring math, and the **Claude-backed text AI** —
+  the objective pitch/pace scoring math, the **Claude-backed text AI** —
   [`src/services/claude.ts`](src/services/claude.ts) powers `/intent`
   ([`src/lib/scriptIntent.ts`](src/lib/scriptIntent.ts)) and `/analyze`
-  ([`src/lib/deliveryPlan.ts`](src/lib/deliveryPlan.ts)). Configure `AI_API_KEY` / `AI_MODEL`
-  (default `claude-opus-4-8`) in `.env`. Each AI step has a deterministic fallback used when the
-  key is missing or a call fails, so nothing hard-blocks on the model.
-- **Stubbed:** the emotion pass in `src/routes/score.ts` returns `status: "pending"`. The Claude
-  API accepts text/images/PDF but **not raw audio**, so emotion analysis needs an audio-native
-  model or extracted acoustic features — see [`../docs/04-voice-analysis.md`](../docs/04-voice-analysis.md).
+  ([`src/lib/deliveryPlan.ts`](src/lib/deliveryPlan.ts)) — and the **audio analysis** in
+  `/analyze-delivery`: the server decodes the WAV and extracts F0/RMS/pace
+  ([`src/lib/audioFeatures.ts`](src/lib/audioFeatures.ts)), scores it, and Claude writes the
+  coaching ([`src/lib/deliveryCoaching.ts`](src/lib/deliveryCoaching.ts)). Configure `AI_API_KEY` /
+  `AI_MODEL` (default `claude-opus-4-8`) in `.env`. Each AI step has a deterministic fallback used
+  when the key is missing or a call fails, so nothing hard-blocks on the model.
+- **Partial / upgrade paths:** `/analyze-delivery`'s "delivery match" is **prosody-based** (energy,
+  pitch movement, pace vs the intended energy) — genuine speech-emotion recognition (an audio-native
+  model or a dedicated SER model) is the upgrade. Audio must be **WAV** (16 kHz mono); AAC/m4a is
+  rejected until transcoding is added. The JSON `/attempts/:attemptId/score` keeps a `pending`
+  emotion stub as the lightweight on-device-metrics path. See
+  [`../docs/04-voice-analysis.md`](../docs/04-voice-analysis.md).

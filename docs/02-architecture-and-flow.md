@@ -62,6 +62,10 @@ analysis has to run on the audio (or on acoustic features extracted from it). Op
 important note that **Claude has no native audio input** are in
 [04-voice-analysis.md](04-voice-analysis.md).
 
+This is why `POST /api/v1/analyze-delivery` splits the work: the **server** decodes the recording
+and extracts pitch/energy/pace (DSP), computes the scores, and **Claude** — text-only — turns
+those numbers into the verdict and coaching. Claude never receives the audio.
+
 ### 3. Don't block the whole UX on the backend round-trip
 
 Upload + model inference is seconds. If the only feedback is the final backend result, the app
