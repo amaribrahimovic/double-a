@@ -11,7 +11,7 @@
      │
      │  creator confirms the script and picks an intent (index 0 = recommended)
      │
-     │ 3. confirmed script
+     │ 3. confirmed script + chosen intent
      ▼
 ┌──────────┐                             ┌─────────────────────────────┐
 │  Flutter │ ──────────────────────────► │  POST /api/v1/analyze       │
@@ -43,13 +43,14 @@ best-first so the app can pre-select the top pick. See
 ### 1. Emotion "fit" needs a *target*, established in step 2 (structural)
 
 To judge whether the emotional delivery "fits," you need something to compare against. That
-reference must be created back in the analysis step — not invented fresh during scoring.
-So the analysis response includes an **intended delivery profile** (target emotion, energy,
-which moments carry the emphasis). The scoring step judges *actual vs. intended*, not an
-absolute label. Without this the two AI steps disagree and the user can't tell what they were
-aiming for. See the `intendedDelivery` field in [03-ai-response-schema.md](03-ai-response-schema.md).
+reference is the **intent** the creator chose in step 1 (delivery emotion, evoked emotion,
+audience, energy) — confirmed into the analysis step, not invented fresh during scoring. The
+analysis response echoes it back, and the scoring step judges *actual vs. intended* (the top
+`deliveryEmotion` is the primary target), not an absolute label. Without this the two AI steps
+disagree and the user can't tell what they were aiming for. See the `intent` field in
+[03-ai-response-schema.md](03-ai-response-schema.md).
 
-This is why we need an **attempt ID**: the analysis step stores the intended profile
+This is why we need an **attempt ID**: the analysis step stores the intent (and the timed plan)
 server-side keyed by that ID; the client sends back only `audio + pitch curve + attemptId`,
 and the backend retrieves the reference. See [05-backend-api-design.md](05-backend-api-design.md).
 
@@ -84,12 +85,12 @@ The boilerplate weights pitch/pace at 0.6/0.4 and treats emotion as advisory.
 
 ## Timing is computed, not hallucinated
 
-LLMs are unreliable at millisecond timestamps and drift. The LLM returns corrected text,
-per-segment WPM/emphasis, and a coarse pitch shape; the **backend computes** `startMs`/`endMs`
-from word counts and target WPM:
+LLMs are unreliable at millisecond timestamps and drift. The LLM returns the segment/word split,
+per-segment emphasis, a per-word target pitch (`hz`), and an overall WPM; the **backend computes**
+every `startMs`/`endMs` — for segments **and** words — from word counts and target WPM:
 
 ```
-segmentDurationMs = (wordCount / targetWpm) * 60000
+segmentDurationMs = (wordCount / targetWpm) * 60000   // then split across the segment's words
 ```
 
 For much better timing later, render the corrected transcript with a TTS that returns word

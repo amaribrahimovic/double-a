@@ -1,7 +1,7 @@
 import type { DeliveryPlan } from '../schemas/analyze.js';
 
 /**
- * Ties the analysis output (which holds the `intendedDelivery` target) to the later
+ * Ties the analysis output (which holds the chosen `intent` target) to the later
  * scoring call, keyed by attemptId. See docs/02-architecture-and-flow.md §1.
  *
  * In-memory Map for the boilerplate. For production, swap for Redis or a DB with a TTL —

@@ -43,7 +43,7 @@ Then open **http://localhost:3000/docs** for the interactive Swagger UI. Other s
 | GET    | `/health`                           | Liveness probe.                                  |
 | GET    | `/health/db`                        | Postgres connectivity check (`SELECT now()`).    |
 | POST   | `/api/v1/intent`                    | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
-| POST   | `/api/v1/analyze`                   | Transcript → delivery plan (mints `attemptId`).  |
+| POST   | `/api/v1/analyze`                   | Script + intent → delivery plan, split to words (mints `attemptId`). |
 | POST   | `/api/v1/attempts/:attemptId/score` | Recording metrics → combined pitch/pace/emotion. |
 | GET    | `/docs`                             | Swagger UI.                                      |
 | GET    | `/docs/json`                        | Raw OpenAPI JSON.                                |
@@ -56,10 +56,10 @@ curl -s http://localhost:3000/api/v1/intent \
   -H 'content-type: application/json' \
   -d '{"script":"me and my friend was going to the store and we seen the new phone","shouldModify":true}'
 
-# 2) Analyze a transcript — note the attemptId in the response.
+# 2) Turn a script + chosen intent into a delivery plan — note the attemptId.
 curl -s http://localhost:3000/api/v1/analyze \
   -H 'content-type: application/json' \
-  -d '{"transcript":"Hey guys, here is the one trick nobody tells you. Watch this."}'
+  -d '{"script":"Hey guys, here is the one trick nobody tells you. Watch this.","intent":{"deliveryEmotion":["playful","confident"],"evokedEmotion":["curious","amused"],"audience":["gen-z"],"energy":0.8}}'
 
 # 3) Score a recording against that plan (use the attemptId from step 2).
 curl -s http://localhost:3000/api/v1/attempts/<attemptId>/score \
@@ -91,7 +91,7 @@ src/
   lib/
     attemptStore.ts    # in-memory attemptId -> delivery plan (swap for Redis/DB)
     scriptIntent.ts    # /intent: Claude grammar pass + intent suggestions (+ stub fallback)
-    deliveryPlan.ts    # /analyze: Claude transcript -> plan (+ stub fallback)
+    deliveryPlan.ts    # /analyze: Claude script+intent -> plan, segments -> words (+ stub fallback)
     scoring.ts         # objective pitch/pace scoring
 ```
 

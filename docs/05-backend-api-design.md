@@ -9,7 +9,7 @@ Fastify (Node.js) + TypeScript, with Swagger/OpenAPI at `/docs`. Endpoints are v
 | ------ | -------------------------------------- | --------------------------------------------------- |
 | GET    | `/health`                              | Liveness probe.                                     |
 | POST   | `/api/v1/intent`                       | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
-| POST   | `/api/v1/analyze`                      | Transcript → delivery plan (+ mints `attemptId`).   |
+| POST   | `/api/v1/analyze`                      | Script + chosen intent → timed delivery plan, split to words (+ mints `attemptId`). |
 | POST   | `/api/v1/attempts/:attemptId/score`    | Recording metrics → combined pitch/pace/emotion score. |
 
 Interactive docs: `GET /docs`. Raw OpenAPI JSON: `GET /docs/json`.
@@ -42,17 +42,29 @@ it they get an optional grammar clean-up plus AI-suggested *intent* to pick from
   index 0 pre-selected and let the creator swap in another option.
 - `energy` is a single 0–1 float, not a list.
 
-The creator's confirmed script + chosen intent then feed the delivery-plan step (`/analyze`).
-The `intent` here is the creator-facing *choice* surface; the `intendedDelivery` profile inside
-the delivery plan (see [03-ai-response-schema.md](03-ai-response-schema.md)) is the internal
-*scoring target* — related, but separate, so scoring stays decoupled from the picker UI.
+The creator's confirmed script + chosen intent then feed the delivery-plan step (`/analyze`),
+which echoes the intent back and stores it as the scoring target — so the emotion pass judges the
+delivery against exactly what the creator picked here.
+
+## The delivery-plan step (second call from the app)
+
+`POST /api/v1/analyze` takes the confirmed **script** + the chosen **intent** and returns a timed,
+karaoke-ready plan.
+
+- **Input:** `{ script, intent }` (plus optional `language` and a `targetWpm` override).
+- **Output:** `{ attemptId, script, language, delivery, intent, segments }`, where each segment is
+  split into **words**, and every word carries `startMs`/`endMs` + a target pitch `hz`.
+
+Claude does the language work (segment/word split, emphasis, per-word pitch, overall WPM + pitch
+range); the **server computes all timing** and mints/stores the `attemptId`. Full request/response
+shape and the LLM-vs-server split are in [03-ai-response-schema.md](03-ai-response-schema.md).
 
 ## The attempt-ID handoff
 
 The whole design hinges on tying the *analysis* output to the *scoring* input:
 
-1. `POST /api/v1/analyze` runs the AI (stubbed), builds the delivery plan **including the
-   `intendedDelivery` profile**, mints an `attemptId`, and **stores the plan server-side keyed
+1. `POST /api/v1/analyze` runs Claude, builds the timed delivery plan (segments split to words)
+   **echoing the chosen `intent`**, mints an `attemptId`, and **stores the plan server-side keyed
    by that ID**. It returns the plan (with the `attemptId`) to the client.
 2. The client records against the plan, measures pitch/pace on-device, then calls
    `POST /api/v1/attempts/:attemptId/score` with its measured metrics (and, in production, the
@@ -71,7 +83,9 @@ handoff and objective scoring are demonstrated. Production adds the audio.
 
 - **Input:** per-segment `{ id, measuredPitchContour, actualDurationMs, meanRms? }`.
 - **Output:** `pitchScore`, `paceScore`, `overallScore` (weighted 0.6/0.4), a per-segment
-  breakdown, and an `emotion` block (currently a `pending` stub echoing the intended emotion).
+  breakdown, and an `emotion` block (a `pending` stub echoing the top chosen delivery emotion).
+- Pitch is scored per segment against its **target contour = the segment's per-word `hz` values**
+  (shape, normalized to each speaker's mean); pace against the segment's target duration.
 
 ## Audio format (for when audio upload is added)
 

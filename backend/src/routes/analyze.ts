@@ -6,10 +6,10 @@ import { claude } from '../services/claude.js';
 
 /**
  * POST /api/v1/analyze
- * Transcript -> delivery plan. Uses the Claude service when AI_API_KEY is configured,
- * falling back to the deterministic stub if it isn't (or if the call fails), so the
- * endpoint always returns a valid plan. Mints an attemptId and stores the plan (including
- * the intendedDelivery target) so the later scoring call can compare against it.
+ * Script + chosen intent -> timed delivery plan (segments split to words). Uses the Claude
+ * service when AI_API_KEY is configured, falling back to the deterministic stub if it isn't
+ * (or if the call fails), so the endpoint always returns a valid plan. Mints an attemptId and
+ * stores the plan (including the chosen intent) so the later scoring call can compare against it.
  * See docs/03-ai-response-schema.md.
  */
 const analyzeRoutes: FastifyPluginAsyncTypebox = async (app) => {
@@ -18,12 +18,13 @@ const analyzeRoutes: FastifyPluginAsyncTypebox = async (app) => {
     {
       schema: {
         tags: ['analysis'],
-        summary: 'Analyze a transcript and return a karaoke delivery plan.',
+        summary: 'Turn a script + chosen intent into a karaoke delivery plan.',
         description:
-          'Claude produces the corrected transcript, per-segment emphasis/pitch, and the ' +
-          'intendedDelivery profile (src/services/claude.ts); timing (startMs/endMs) is computed ' +
-          'server-side from word counts and targetWpm. Falls back to a deterministic stub when ' +
-          'AI_API_KEY is unset.',
+          'Takes the confirmed script and the intent chosen in POST /api/v1/intent. Claude splits ' +
+          'the script into segments and each segment into words with a per-word target pitch (hz) ' +
+          '(src/services/claude.ts); all timing (segment + word startMs/endMs) is computed ' +
+          'server-side from word counts and targetWpm. Mints an attemptId and stores the plan for ' +
+          'scoring. Falls back to a deterministic stub when AI_API_KEY is unset.',
         body: AnalyzeBody,
         response: { 200: DeliveryPlan },
       },

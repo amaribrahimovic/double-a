@@ -1,62 +1,69 @@
 import { Type, type Static } from '@sinclair/typebox';
+import { Intent } from './intent.js';
 
 /**
- * Schemas for POST /api/v1/analyze — the delivery plan.
- * These TypeBox schemas do triple duty: request/response validation, OpenAPI docs,
- * and TypeScript types (via Static<>). See docs/03-ai-response-schema.md.
+ * Schemas for POST /api/v1/analyze — the delivery plan (second step).
  *
- * Note: no $id is set — the schemas are inlined into the route schemas rather than
- * registered with fastify.addSchema(), which keeps ajv from tripping over duplicate ids.
+ * The request mirrors the first step's output: the confirmed script + the creator's chosen
+ * intent. Claude splits the script into segments and each segment into words, assigning
+ * emphasis and a per-word target pitch (hz). The SERVER computes all millisecond timings
+ * (segment and word startMs/endMs) from word counts and targetWpm — see docs/02 and docs/03.
+ *
+ * These TypeBox schemas do triple duty: request/response validation, OpenAPI docs, and TS types
+ * (via Static<>). No $id is set — they're inlined into the route schemas.
  */
 
 const Level = Type.Union([Type.Literal('low'), Type.Literal('medium'), Type.Literal('high')]);
 
+export const Word = Type.Object({
+  text: Type.String(),
+  startMs: Type.Integer({ minimum: 0, description: 'Computed on the server.' }),
+  endMs: Type.Integer({ minimum: 0 }),
+  hz: Type.Number({ description: 'Target pitch (F0) for this word — the note the user traces.' }),
+});
+export type Word = Static<typeof Word>;
+
 export const Segment = Type.Object({
   id: Type.Integer({ minimum: 0 }),
   text: Type.String(),
-  startMs: Type.Integer({ minimum: 0, description: 'Computed on the server from word count and targetWpm.' }),
+  startMs: Type.Integer({ minimum: 0, description: 'Computed on the server from word counts and targetWpm.' }),
   endMs: Type.Integer({ minimum: 0 }),
   emphasis: Level,
-  targetPitchContour: Type.Array(Type.Number(), {
-    description: 'Coarse Hz shape the user traces across this segment.',
-  }),
   pauseAfterMs: Type.Integer({ minimum: 0 }),
+  words: Type.Array(Word, {
+    description: 'The segment split into words, each with server-computed timing and a target pitch.',
+  }),
 });
 export type Segment = Static<typeof Segment>;
 
-export const IntendedDelivery = Type.Object({
-  primaryEmotion: Type.String({ description: 'Target emotion the emotion pass scores against.' }),
-  energy: Level,
-  notes: Type.String(),
-  emphasisSegments: Type.Array(Type.Integer({ minimum: 0 }), {
-    description: 'Segment ids that should carry the most emphasis.',
-  }),
-});
-export type IntendedDelivery = Static<typeof IntendedDelivery>;
-
 export const DeliveryPlan = Type.Object({
   attemptId: Type.String({ description: 'Ties this plan to the later scoring call.' }),
-  correctedTranscript: Type.String(),
+  script: Type.String(),
   language: Type.String(),
   delivery: Type.Object({
     targetWpm: Type.Integer(),
-    toneLabel: Type.String(),
     pitch: Type.Object({
       baseHz: Type.Number(),
       minHz: Type.Number(),
       maxHz: Type.Number(),
     }),
   }),
-  intendedDelivery: IntendedDelivery,
+  // The creator's chosen intent (from POST /api/v1/intent), echoed back and used to shape the plan.
+  intent: Intent,
   segments: Type.Array(Segment),
 });
 export type DeliveryPlan = Static<typeof DeliveryPlan>;
 
 export const AnalyzeBody = Type.Object({
-  transcript: Type.String({ minLength: 1, maxLength: 5000 }),
+  script: Type.String({ minLength: 1, maxLength: 5000, description: "The creator's confirmed script." }),
+  intent: Intent,
   language: Type.Optional(Type.String({ default: 'en' })),
   targetWpm: Type.Optional(
-    Type.Integer({ minimum: 60, maximum: 300, default: 150, description: 'Words per minute to pace to.' }),
+    Type.Integer({
+      minimum: 60,
+      maximum: 300,
+      description: 'Optional pace override (WPM); if omitted the AI picks a pace from the intent.',
+    }),
   ),
 });
 export type AnalyzeBody = Static<typeof AnalyzeBody>;

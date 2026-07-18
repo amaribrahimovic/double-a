@@ -39,9 +39,11 @@ const scoreRoutes: FastifyPluginAsyncTypebox = async (app) => {
       const perSegment = req.body.segments.map((seg) => {
         const target = targetById.get(seg.id);
         if (!target) return { id: seg.id, pitchScore: 0, paceScore: 0 };
+        // The per-word target pitches form the segment's target contour to compare shape against.
+        const targetContour = target.words.map((w) => w.hz);
         return {
           id: seg.id,
-          pitchScore: scorePitch(target.targetPitchContour, seg.measuredPitchContour),
+          pitchScore: scorePitch(targetContour, seg.measuredPitchContour),
           paceScore: scorePace(target.endMs - target.startMs, seg.actualDurationMs),
         };
       });
@@ -59,7 +61,8 @@ const scoreRoutes: FastifyPluginAsyncTypebox = async (app) => {
           // TODO: run the async emotion pass here (audio-native LLM, or extracted acoustic
           // features + Claude, or a dedicated SER model). detectedEmotion + feedback come from it.
           status: 'pending' as const,
-          intendedEmotion: plan.intendedDelivery.primaryEmotion,
+          // The creator's top chosen delivery emotion is the target this pass scores against.
+          intendedEmotion: plan.intent.deliveryEmotion[0],
         },
         perSegment,
       };

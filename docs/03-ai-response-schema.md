@@ -1,45 +1,58 @@
 # AI response schema (the delivery plan)
 
-The analysis endpoint does **not** return three loose numbers. It returns a **timed segment
-list** plus an **intended delivery profile**, because that's what actually drives a karaoke UI
-(words light up on a schedule) and what the later emotion pass compares against.
+The delivery-plan step (`POST /api/v1/analyze`) is the **second** call from the app. Its request
+mirrors the first step's output — the confirmed **script** plus the **intent** the creator picked
+(see [05-backend-api-design.md](05-backend-api-design.md)) — and it returns a **timed segment
+list, split down to individual words**, because that's what drives a karaoke UI (words light up
+on a schedule, the user traces a pitch line word by word).
 
-## Shape
+## Request
 
 ```jsonc
 {
-  "attemptId": "b0c1…",                 // ties this plan to the later scoring call
-  "correctedTranscript": "Hey guys, here's the one trick nobody tells you...",
+  "script": "Hey guys, here's the one trick nobody tells you...",
+  "intent": {                       // the creator's chosen options from POST /api/v1/intent
+    "deliveryEmotion": ["playful", "confident"],
+    "evokedEmotion": ["curious", "amused"],
+    "audience": ["gen-z"],
+    "energy": 0.8
+  },
+  "language": "en",                 // optional, defaults to "en"
+  "targetWpm": 150                  // optional pace override; else the AI picks from the intent
+}
+```
+
+## Response
+
+```jsonc
+{
+  "attemptId": "b0c1…",             // ties this plan to the later scoring call
+  "script": "Hey guys, here's the one trick nobody tells you...",
   "language": "en",
   "delivery": {
     "targetWpm": 150,
-    "toneLabel": "energetic-conversational",
     "pitch": { "baseHz": 180, "minHz": 140, "maxHz": 240 }
   },
-  "intendedDelivery": {                 // the TARGET the emotion pass scores against
-    "primaryEmotion": "excited",
-    "energy": "high",
-    "notes": "Product reveal — build energy into the hook at segment 1, warm and confident throughout.",
-    "emphasisSegments": [1]
+  "intent": {                       // echoed back — the TARGET the emotion pass scores against
+    "deliveryEmotion": ["playful", "confident"],
+    "evokedEmotion": ["curious", "amused"],
+    "audience": ["gen-z"],
+    "energy": 0.8
   },
   "segments": [
-    {
-      "id": 0,
-      "text": "Hey guys,",
-      "startMs": 0,
-      "endMs": 650,
-      "emphasis": "medium",
-      "targetPitchContour": [170, 195, 210],   // the line the user traces
-      "pauseAfterMs": 200
-    },
     {
       "id": 1,
       "text": "here's the one trick",
       "startMs": 850,
       "endMs": 1900,
       "emphasis": "high",
-      "targetPitchContour": [180, 200, 230, 215],
-      "pauseAfterMs": 100
+      "pauseAfterMs": 100,
+      "words": [
+        { "text": "here's", "startMs": 850,  "endMs": 1050, "hz": 190 },
+        { "text": "the",    "startMs": 1050, "endMs": 1150, "hz": 195 },
+        { "text": "one",    "startMs": 1150, "endMs": 1500, "hz": 230 },
+        { "text": "trick",  "startMs": 1500, "endMs": 1900, "hz": 210 }
+      ]
     }
   ]
 }
@@ -47,30 +60,32 @@ list** plus an **intended delivery profile**, because that's what actually drive
 
 ## What each part is for
 
-- `startMs` / `endMs` — drive the highlight sweep. **Computed on the server** from word counts
-  and `targetWpm`, not asked of the LLM (see timing note in
-  [02-architecture-and-flow.md](02-architecture-and-flow.md)).
-- `targetPitchContour` — the coarse Hz shape the user traces (Smule/SingStar style).
-- `emphasis` — lets the UI bold/scale words the AI thinks should be punched.
-- `intendedDelivery` — **the reference for the emotion pass.** Stored server-side keyed by
-  `attemptId`; the scoring step judges *actual delivery vs. this*, so feedback is coherent
-  instead of an absolute guess.
+- `segments[].startMs` / `endMs` — drive the highlight sweep at the segment level.
+- `words[]` — each word carries its own `startMs`/`endMs` (for a word-by-word highlight) and an
+  `hz`, the coarse target pitch the user traces on that word (Smule/SingStar style). The word
+  pitches across a segment are its target melody.
+- `emphasis` — lets the UI bold/scale segments the AI thinks should be punched.
+- `intent` — the creator's chosen delivery intent, echoed back. It is **the reference for the
+  emotion pass**: stored server-side keyed by `attemptId`, so scoring judges *actual delivery vs.
+  this* (the top `deliveryEmotion` is the primary target) instead of an absolute guess.
+
+All timing (`startMs`/`endMs`, on both segments and words) is **computed on the server**, not
+asked of the LLM — see the timing note in [02-architecture-and-flow.md](02-architecture-and-flow.md).
 
 ## Division of labor: LLM vs. server
 
 Keep the LLM's job narrow. It returns:
 
-- `correctedTranscript`
-- per-segment `text` + `emphasis`
-- a coarse pitch shape and `targetWpm`
-- the `intendedDelivery` profile
+- the segment split (segment `text` + `emphasis` + `pauseAfterMs`),
+- each segment split into `words`, each with a target pitch `hz`,
+- an overall `targetWpm` and pitch range (`baseHz`/`minHz`/`maxHz`).
 
 The **server** then:
 
-- validates the JSON against a strict schema (Fastify's built-in JSON-schema validation, via
-  TypeBox, does this — see [../backend](../backend)),
-- computes `startMs`/`endMs` from word counts and `targetWpm`,
-- mints the `attemptId` and persists the plan (incl. `intendedDelivery`).
+- validates the JSON against a strict schema (Fastify + TypeBox — see [../backend](../backend)),
+- computes `startMs`/`endMs` for every segment **and** every word from word counts and `targetWpm`
+  (`segmentDurationMs = (words / targetWpm) * 60000`, distributed across the segment's words),
+- mints the `attemptId`, echoes the `script` + `intent`, and persists the plan for scoring.
 
 The plan is generated by **Claude** via the reusable service (`src/services/claude.ts`);
 `src/lib/deliveryPlan.ts` prompts for the "narrow" LLM part and then computes the timing. A

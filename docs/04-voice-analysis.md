@@ -8,11 +8,11 @@ Two very different jobs: **prosody matching** (on-device, instant) and **emotion
 Core loop: capture raw PCM → chop into ~20–40 ms frames → per frame compute pitch and
 loudness → aggregate per segment → compare to the target from the delivery plan → score.
 
-| Target (from AI plan)      | Measured on device        | How                                             |
-| -------------------------- | ------------------------- | ----------------------------------------------- |
-| `targetPitchContour` (Hz)  | F0 per frame              | YIN pitch detector (`pitch_detector_dart`)      |
-| emphasis / volume          | RMS energy per frame      | square samples, mean, sqrt — a few lines        |
-| pace (`targetWpm` / durations) | actual segment duration | voice-activity detection + your timers          |
+| Target (from AI plan)          | Measured on device        | How                                             |
+| ------------------------------ | ------------------------- | ----------------------------------------------- |
+| per-word `hz` (word pitches)   | F0 per frame              | YIN pitch detector (`pitch_detector_dart`)      |
+| emphasis / volume              | RMS energy per frame      | square samples, mean, sqrt — a few lines        |
+| pace (`targetWpm` / durations) | actual segment duration   | voice-activity detection + your timers          |
 
 Notes:
 
@@ -22,9 +22,10 @@ Notes:
   give a raw `Stream<List<int>>`.
 - **Scoring (pitch):** compare the **shape**, not absolute Hz — normalize by the speaker's base
   pitch first, so a deep voice isn't penalized. Mean absolute difference between the user's F0
-  curve and `targetPitchContour` works. The backend uses the same idea in `src/lib/scoring.ts`.
-- **Pace:** you already have `startMs`/`endMs` per segment, so compare the user's actual
-  time-to-finish (via VAD) against the target duration.
+  curve and the segment's per-word `hz` targets works. The backend uses the same idea in
+  `src/lib/scoring.ts`.
+- **Pace:** you already have `startMs`/`endMs` per segment (and per word), so compare the user's
+  actual time-to-finish (via VAD) against the target duration.
 
 Combine the three into a per-segment score → that's the karaoke feedback.
 
@@ -39,14 +40,14 @@ The Claude API accepts **text, images, and PDFs** — not audio. So "send the cl
 ask about the emotion" does not work as stated. Three realistic paths, in rough MVP order:
 
 1. **Audio-native multimodal LLM** — Gemini or GPT-4o audio accept the clip directly. Send
-   `clip + intendedDelivery + transcript` and ask for structured coaching. Keeps the stack
+   `clip + intent + script` and ask for structured coaching. Keeps the stack
    simple (the backend still just calls an AI API) and gives natural-language feedback like
    "you delivered the hook flatly — try lifting your pitch and pace here."
 
 2. **Feature extraction + Claude for the coaching text** — extract acoustic features
    (pitch stats, energy, speaking rate, jitter/shimmer, pauses) on-device or in a small DSP
-   service, then have **Claude** reason over those numbers + the transcript + the
-   `intendedDelivery` profile to produce the coaching prose. Claude can't *hear* the audio, but
+   service, then have **Claude** reason over those numbers + the script + the chosen
+   `intent` to produce the coaching prose. Claude can't *hear* the audio, but
    it's strong at turning extracted prosodic features into natural-language guidance. This keeps
    the coaching model in the Claude family that the backend already targets. Current model:
    `claude-opus-4-8` (see `backend/src/config.ts`, `AI_MODEL`).
