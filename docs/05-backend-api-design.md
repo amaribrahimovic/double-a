@@ -11,6 +11,7 @@ Fastify (Node.js) + TypeScript, with Swagger/OpenAPI at `/docs`. Endpoints are v
 | POST   | `/api/v1/intent`                       | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
 | POST   | `/api/v1/analyze`                      | Script + chosen intent → timed delivery plan, split to words (+ mints `attemptId`). |
 | POST   | `/api/v1/analyze-delivery`             | Recording (audio) + segments + intent → delivery-match + coaching (server DSP + Claude). |
+| POST   | `/api/v1/demo`                         | Delivery plan → MP3 demo of how it should sound (Claude direction + ElevenLabs TTS). |
 | POST   | `/api/v1/attempts/:attemptId/score`    | Recording metrics (JSON) → combined pitch/pace/emotion score. |
 
 Interactive docs: `GET /docs`. Raw OpenAPI JSON: `GET /docs/json`.
@@ -82,6 +83,27 @@ no-key/failure path, as with the other AI steps. `targetWpm` is derived from the
 `actualWpm` from the measured voiced duration. Bad/undecodable audio → 415; malformed
 `segments`/`intent` JSON → 400.
 
+## The demo step (hear how it should sound)
+
+`POST /api/v1/demo` turns a delivery plan into an **audio demo** — a reference read the creator can
+listen to before recording, so they can hear the intended emotion, energy, and pacing.
+
+- **Input:** the delivery plan JSON (the same shape `/analyze` returns).
+- **Output:** `audio/mpeg` (an MP3). Cached in-memory by `attemptId`, so replays don't re-bill.
+
+**Claude can't synthesize audio**, so the work splits (same philosophy as `/analyze-delivery`):
+**Claude** rewrites the script into a performance-*directed* version — the same words, marked up
+with SSML `<break>` pauses, CAPS emphasis, and ellipses from the intent + per-segment
+`emphasis`/`pauseAfterMs` (`src/lib/demoDirection.ts`); the **server** derives voice settings
+(stability/style from `intent.energy`, `speed` from `delivery.targetWpm`) and calls **ElevenLabs**
+(`eleven_multilingual_v2`) via the reusable `src/services/elevenlabs.ts` (`src/lib/demoAudio.ts`).
+
+Caveats: TTS generates its own prosody — the demo conveys the *feel*, not the exact per-word `hz`
+or millisecond timing (and `speed` caps at 1.2×, so a very high `targetWpm` is faster but not
+literal). **No audio stub:** without `ELEVENLABS_API_KEY` the endpoint returns **503**; a synthesis
+failure returns **502** (with the ElevenLabs reason surfaced). Use a **premade** ElevenLabs voice
+(`ELEVENLABS_VOICE_ID`) — shared Voice-Library voices need a paid plan to use via the API.
+
 ## The attempt-ID handoff
 
 The whole design hinges on tying the *analysis* output to the *scoring* input:
@@ -131,12 +153,17 @@ The AI steps call **Claude** through one reusable service
 `AI_MODEL` (default `claude-opus-4-8`):
 
 - `src/lib/scriptIntent.ts` — grammar pass + intent suggestions (`/intent`),
-- `src/lib/deliveryPlan.ts` — script → delivery plan (`/analyze`), and
+- `src/lib/deliveryPlan.ts` — script → delivery plan (`/analyze`),
 - `src/lib/deliveryCoaching.ts` — coaching prose over the server-extracted audio features
-  (`/analyze-delivery`); the numbers come from DSP + `src/lib/scoring.ts`, never Claude.
+  (`/analyze-delivery`); the numbers come from DSP + `src/lib/scoring.ts`, never Claude, and
+- `src/lib/demoDirection.ts` — performance markup for the TTS demo (`/demo`).
 
 Each has a **deterministic fallback** used when `AI_API_KEY` is unset or a call fails, so every
 endpoint still returns a valid, schema-conformant response without a key.
+
+The `/demo` endpoint also calls **ElevenLabs** for text-to-speech through a second reusable service
+([`src/services/elevenlabs.ts`](../backend/src/services/elevenlabs.ts), `ELEVENLABS_*` env). Unlike
+Claude, there's no audio stub — a missing `ELEVENLABS_API_KEY` is a hard 503.
 
 Still stubbed: the **emotion pass** in the JSON `src/routes/score.ts` returns `status: "pending"`
 — the richer audio-based coaching now lives in `/analyze-delivery` (see

@@ -38,6 +38,10 @@ AI-suggested delivery intent (delivery emotion, evoked emotion, audience, energy
 best-first so the app can pre-select the top pick. See
 [05-backend-api-design.md](05-backend-api-design.md).
 
+Optionally, off the delivery plan (step 4), the app can call `POST /api/v1/demo` to play an **audio
+demo** of how the script should sound (Claude directs the read; ElevenLabs synthesizes it) — a
+reference the creator hears before recording. This is separate from the karaoke rehearsal loop.
+
 ## Four things that will bite you if not designed for now
 
 ### 1. Emotion "fit" needs a *target*, established in step 2 (structural)

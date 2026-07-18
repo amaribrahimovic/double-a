@@ -19,8 +19,10 @@ npm install
 cp .env.example .env   # optional — defaults work without a .env
 ```
 
-Set `AI_API_KEY` in `.env` to enable the Claude-backed AI steps (`/intent`, `/analyze`). Without
-a key each falls back to a deterministic stub, so the server still runs end-to-end.
+Set `AI_API_KEY` in `.env` to enable the Claude-backed AI steps (`/intent`, `/analyze`,
+`/analyze-delivery`). Without a key each falls back to a deterministic stub, so the server still
+runs end-to-end. Set `ELEVENLABS_API_KEY` (+ a **premade** `ELEVENLABS_VOICE_ID`) to enable the
+`/demo` text-to-speech — it has no stub, so without a key `/demo` returns 503.
 
 ## Run
 
@@ -45,6 +47,7 @@ Then open **http://localhost:3000/docs** for the interactive Swagger UI. Other s
 | POST   | `/api/v1/intent`                    | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
 | POST   | `/api/v1/analyze`                   | Script + intent → delivery plan, split to words (mints `attemptId`). |
 | POST   | `/api/v1/analyze-delivery`          | Recording (WAV) + segments + intent → delivery-match + coaching (DSP + Claude). |
+| POST   | `/api/v1/demo`                      | Delivery plan → MP3 demo of how it should sound (Claude direction + ElevenLabs). |
 | POST   | `/api/v1/attempts/:attemptId/score` | Recording metrics (JSON) → combined pitch/pace/emotion. |
 | GET    | `/docs`                             | Swagger UI.                                      |
 | GET    | `/docs/json`                        | Raw OpenAPI JSON.                                |
@@ -73,6 +76,12 @@ curl -s http://localhost:3000/api/v1/analyze-delivery \
 curl -s http://localhost:3000/api/v1/attempts/<attemptId>/score \
   -H 'content-type: application/json' \
   -d '{"segments":[{"id":0,"measuredPitchContour":[180,200,210],"actualDurationMs":700}]}'
+
+# 4) Hear a demo of how the plan should sound (needs ELEVENLABS_API_KEY). Body is the
+#    full plan from step 2; saves an MP3.
+curl -s http://localhost:3000/api/v1/demo \
+  -H 'content-type: application/json' \
+  -d @plan.json --output demo.mp3
 ```
 
 ## Layout
@@ -93,11 +102,13 @@ src/
     intent.ts          # POST /api/v1/intent
     analyze.ts         # POST /api/v1/analyze
     analyzeDelivery.ts # POST /api/v1/analyze-delivery
+    demo.ts            # POST /api/v1/demo
     score.ts           # POST /api/v1/attempts/:attemptId/score
   schemas/             # TypeBox schemas (validation + OpenAPI + TS types)
     common.ts intent.ts analyze.ts deliveryAnalysis.ts score.ts
   services/
     claude.ts          # reusable Claude (Anthropic) client + structured-JSON helper
+    elevenlabs.ts      # reusable ElevenLabs (TTS) client + synthesize -> Buffer
   lib/
     attemptStore.ts    # in-memory attemptId -> delivery plan (swap for Redis/DB)
     scriptIntent.ts    # /intent: Claude grammar pass + intent suggestions (+ stub fallback)
@@ -105,6 +116,8 @@ src/
     audioFeatures.ts   # /analyze-delivery: WAV decode + F0 (YIN) / RMS / voiced-duration DSP
     deliveryAnalysis.ts# /analyze-delivery: orchestrator — DSP -> scores -> coaching -> response
     deliveryCoaching.ts# /analyze-delivery: Claude coaching prose over the numbers (+ stub fallback)
+    demoDirection.ts   # /demo: Claude performance markup for the TTS (+ deterministic fallback)
+    demoAudio.ts       # /demo: orchestrator — direct -> voice settings -> ElevenLabs -> cache
     scoring.ts         # objective pitch/pace scoring (shared by /analyze-delivery and /score)
 ```
 
@@ -138,6 +151,12 @@ verifies against the system CA store (Neon uses publicly-trusted certs) — no e
   coaching ([`src/lib/deliveryCoaching.ts`](src/lib/deliveryCoaching.ts)). Configure `AI_API_KEY` /
   `AI_MODEL` (default `claude-opus-4-8`) in `.env`. Each AI step has a deterministic fallback used
   when the key is missing or a call fails, so nothing hard-blocks on the model.
+- **Real (needs a key, no stub):** the `/demo` text-to-speech — Claude directs the read
+  ([`src/lib/demoDirection.ts`](src/lib/demoDirection.ts)) and **ElevenLabs**
+  ([`src/services/elevenlabs.ts`](src/services/elevenlabs.ts)) synthesizes it, cached by attemptId.
+  Requires `ELEVENLABS_API_KEY` + a **premade** `ELEVENLABS_VOICE_ID` (library voices need a paid
+  plan via the API); without a key it returns 503. The demo conveys the intended *feel*, not the
+  exact pitch/timing (TTS makes its own prosody).
 - **Partial / upgrade paths:** `/analyze-delivery`'s "delivery match" is **prosody-based** (energy,
   pitch movement, pace vs the intended energy) — genuine speech-emotion recognition (an audio-native
   model or a dedicated SER model) is the upgrade. Audio must be **WAV** (16 kHz mono); AAC/m4a is

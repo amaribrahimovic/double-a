@@ -10,6 +10,7 @@ import healthRoutes from './routes/health.js';
 import intentRoutes from './routes/intent.js';
 import analyzeRoutes from './routes/analyze.js';
 import analyzeDeliveryRoutes from './routes/analyzeDelivery.js';
+import demoRoutes from './routes/demo.js';
 import scoreRoutes from './routes/score.js';
 
 /**
@@ -22,6 +23,10 @@ export async function buildApp(): Promise<FastifyInstance> {
     logger: config.isDev
       ? { level: config.logLevel, transport: { target: 'pino-pretty' } }
       : { level: config.logLevel },
+    // The multipart `audio` field is deliberately `format: 'binary'` with no `type` (see
+    // schemas/deliveryAnalysis.ts) so ajv accepts the uploaded Buffer. That trips ajv's
+    // strictTypes lint ("missing type for keyword format"); disable just that one check.
+    ajv: { customOptions: { strictTypes: false } },
   }).withTypeProvider<TypeBoxTypeProvider>();
 
   // Cross-cutting plugins.
@@ -38,6 +43,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await api.register(intentRoutes);
       await api.register(analyzeRoutes);
       await api.register(analyzeDeliveryRoutes);
+      await api.register(demoRoutes);
       await api.register(scoreRoutes);
     },
     { prefix: '/api/v1' },
