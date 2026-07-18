@@ -25,12 +25,22 @@ export interface CoachingInput {
   intent: Intent;
   /** The script text (segment texts joined), for context. */
   scriptSummary: string;
+  /** The plan segments (for the per-segment breakdown). */
+  segments: Array<{ id: number; text: string; emphasis: 'low' | 'medium' | 'high' }>;
+}
+
+export interface SegmentBreakdown {
+  id: number;
+  text: string;
+  mistakes: string[];
+  note: string;
 }
 
 export interface Coaching {
   verdict: string;
   primary: string;
   audienceNote: string;
+  fullBreakdown: SegmentBreakdown[];
 }
 
 const COACHING_SCHEMA = {
@@ -40,8 +50,23 @@ const COACHING_SCHEMA = {
     verdict: { type: 'string', description: 'One punchy sentence: how the delivery compared to what they wanted.' },
     primary: { type: 'string', description: 'The single most useful, specific coaching cue.' },
     audienceNote: { type: 'string', description: 'One line tying the delivery to the target audience.' },
+    fullBreakdown: {
+      type: 'array',
+      description: 'One entry per segment (same id + text, in order): the mistakes made in it.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'integer' },
+          text: { type: 'string' },
+          mistakes: { type: 'array', items: { type: 'string' } },
+          note: { type: 'string' },
+        },
+        required: ['id', 'text', 'mistakes', 'note'],
+      },
+    },
   },
-  required: ['verdict', 'primary', 'audienceNote'],
+  required: ['verdict', 'primary', 'audienceNote', 'fullBreakdown'],
 } as const;
 
 const SYSTEM_PROMPT = [
@@ -54,6 +79,12 @@ const SYSTEM_PROMPT = [
   '- verdict: one punchy sentence (the headline reaction).',
   '- primary: the single most useful cue — reference concrete words/moments from the script.',
   '- audienceNote: one line connecting the delivery to the target audience.',
+  '- fullBreakdown: ONE entry per segment, in order, echoing that segment\'s exact id and text.',
+  '  For each segment, list the specific mistakes made in it ("mistakes") and a one-line "note".',
+  '  Ground each observation in the overall measurements above and what the segment demanded (its',
+  '  emphasis, and where it sits in the script — hook, reveal, close). If a segment was likely',
+  '  delivered well, use an empty "mistakes" array and a brief positive note. Do NOT invent precise',
+  '  per-segment numbers you were not given.',
   '',
   "Do NOT restate or invent any numeric scores or WPM — the app already shows those. Keep it",
   'directional and motivating, never harsh. Return only the JSON described by the schema.',
@@ -65,6 +96,8 @@ export async function generateDeliveryCoaching(input: CoachingInput): Promise<Co
     system: SYSTEM_PROMPT,
     prompt: buildUserPrompt(input),
     schema: COACHING_SCHEMA,
+    // Extra headroom: the per-segment breakdown scales with the number of segments.
+    maxTokens: 16000,
   });
 }
 
@@ -86,10 +119,24 @@ export function buildDeliveryCoaching(input: CoachingInput): Coaching {
       ? 'Ease off the pace so the key lines land.'
       : 'Your pace was on target — keep that.';
 
+  const fullBreakdown: SegmentBreakdown[] = input.segments.map((s) => {
+    const mistakes: string[] = [];
+    if (input.score < 70 && s.emphasis === 'high') {
+      mistakes.push('This high-emphasis line needed more punch than the overall delivery showed.');
+    }
+    return {
+      id: s.id,
+      text: s.text,
+      mistakes,
+      note: mistakes.length > 0 ? 'Give this line more energy and pitch movement.' : 'Delivered well — keep it.',
+    };
+  });
+
   return {
     verdict,
     primary: `You picked ${emotions} for this one. ${paceCue} Lift your pitch on the moments that carry the message.`,
     audienceNote: `For a ${audience} audience, a confident, punchy delivery into the hook usually lands best.`,
+    fullBreakdown,
   };
 }
 
@@ -107,6 +154,7 @@ function buildUserPrompt(input: CoachingInput): string {
     },
     intent: input.intent,
     script: input.scriptSummary,
+    segments: input.segments,
   };
-  return `Measured delivery + chosen intent (JSON):\n${JSON.stringify(payload)}`;
+  return `Measured delivery + chosen intent + segments (JSON):\n${JSON.stringify(payload)}`;
 }

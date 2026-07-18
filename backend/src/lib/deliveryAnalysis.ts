@@ -58,6 +58,7 @@ export async function computeDeliveryAnalysis(
     targetEnergyLabel,
     intent,
     scriptSummary: segments.map((s) => s.text).join(' '),
+    segments: segments.map((s) => ({ id: s.id, text: s.text, emphasis: s.emphasis })),
   });
 
   return {
@@ -74,6 +75,7 @@ export async function computeDeliveryAnalysis(
         pace: { score: paceScore, label: 'Pace', actualWpm, targetWpm, verdict: paceVerdict },
       },
       coaching: { primary: coaching.primary, audienceNote: coaching.audienceNote },
+      fullBreakdown: coaching.fullBreakdown,
     },
     previousData: { segments, intent },
   };

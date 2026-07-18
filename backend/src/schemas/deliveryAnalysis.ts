@@ -53,6 +53,16 @@ const SupportingStats = Type.Object({
   }),
 });
 
+/** One per plan segment: the mistakes made in that segment (Claude). Empty mistakes = delivered well. */
+const SegmentBreakdown = Type.Object({
+  id: Type.Integer({ minimum: 0, description: 'Segment id (matches previousData.segments).' }),
+  text: Type.String(),
+  mistakes: Type.Array(Type.String(), {
+    description: 'The mistakes made in this segment; empty if it was delivered well.',
+  }),
+  note: Type.String({ description: 'A short per-segment coaching note.' }),
+});
+
 export const AnalyzeDeliveryResult = Type.Object({
   aiGeneratedData: Type.Object({
     headline: Headline,
@@ -60,6 +70,9 @@ export const AnalyzeDeliveryResult = Type.Object({
     coaching: Type.Object({
       primary: Type.String({ description: 'The single most useful coaching cue (Claude).' }),
       audienceNote: Type.String({ description: 'One line tying the delivery to the target audience (Claude).' }),
+    }),
+    fullBreakdown: Type.Array(SegmentBreakdown, {
+      description: 'Per-segment breakdown of the mistakes made, one entry per segment (Claude).',
     }),
   }),
   previousData: Type.Object({

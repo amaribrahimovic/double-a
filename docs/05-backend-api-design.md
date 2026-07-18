@@ -71,16 +71,19 @@ shape and the LLM-vs-server split are in [03-ai-response-schema.md](03-ai-respon
 
 - **Input** (multipart): `audio` (WAV, 16 kHz mono preferred) · `segments` (JSON, the plan's
   segments) · `intent` (JSON, the chosen intent).
-- **Output:** `{ aiGeneratedData: { headline, supportingStats, coaching }, previousData: { segments, intent } }`.
+- **Output:** `{ aiGeneratedData: { headline, supportingStats, coaching, fullBreakdown }, previousData: { segments, intent } }`.
   `headline` is the overall delivery-match (score + verdict + what it was compared to);
   `supportingStats` holds `pitchMatch` and `pace` (with `actualWpm`/`targetWpm`); `coaching` is
-  the prose.
+  the prose; `fullBreakdown` is a Claude-generated **per-segment** list of the mistakes made
+  (one entry per segment: `{ id, text, mistakes[], note }`, empty `mistakes` = delivered well).
 
 **Claude has no audio input**, so the work splits (see [04-voice-analysis.md](04-voice-analysis.md)):
 the **server** decodes the WAV and extracts F0 (pitch), RMS (energy), and speaking rate
 (`src/lib/audioFeatures.ts`), computes every number by reusing `src/lib/scoring.ts`, and **Claude
-writes only the prose** (`headline.verdict`, `coaching.*`) from those numbers + the intent + the
-script — it never sees the audio and never emits a score. A deterministic stub covers the
+writes only the prose** (`headline.verdict`, `coaching.*`, and the per-segment `fullBreakdown`) from
+those numbers + the intent + the segments — it never sees the audio and never emits a score. The
+per-segment mistakes are grounded in each segment's demands (emphasis, role) + the overall
+measurements, not per-segment audio (per-segment alignment is still the documented next step). A deterministic stub covers the
 no-key/failure path, as with the other AI steps. `targetWpm` is derived from the segment timings;
 `actualWpm` from the measured voiced duration. Bad/undecodable audio → 415; malformed
 `segments`/`intent` JSON → 400.

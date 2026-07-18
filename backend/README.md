@@ -46,7 +46,7 @@ Then open **http://localhost:3000/docs** for the interactive Swagger UI. Other s
 | GET    | `/health/db`                        | Postgres connectivity check (`SELECT now()`).    |
 | POST   | `/api/v1/intent`                    | Script (+ `shouldModify`) → grammar-checked script + suggested delivery intent. |
 | POST   | `/api/v1/analyze`                   | Script + intent → delivery plan, split to words (mints `attemptId`). |
-| POST   | `/api/v1/analyze-delivery`          | Recording (WAV) + segments + intent → delivery-match + coaching (DSP + Claude). |
+| POST   | `/api/v1/analyze-delivery`          | Recording (WAV) + segments + intent → delivery-match + per-segment breakdown + coaching (DSP + Claude). |
 | POST   | `/api/v1/demo`                      | Delivery plan → MP3 demo of how it should sound (Claude direction + ElevenLabs). |
 | POST   | `/api/v1/attempts/:attemptId/score` | Recording metrics (JSON) → combined pitch/pace/emotion. |
 | GET    | `/docs`                             | Swagger UI.                                      |
