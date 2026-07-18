@@ -79,14 +79,16 @@ shape and the LLM-vs-server split are in [03-ai-response-schema.md](03-ai-respon
 
 **Claude has no audio input**, so the work splits (see [04-voice-analysis.md](04-voice-analysis.md)):
 the **server** decodes the WAV and extracts F0 (pitch), RMS (energy), and speaking rate
-(`src/lib/audioFeatures.ts`), computes every number by reusing `src/lib/scoring.ts`, and **Claude
-writes only the prose** (`headline.verdict`, `coaching.*`, and the per-segment `fullBreakdown`) from
-those numbers + the intent + the segments — it never sees the audio and never emits a score. The
-per-segment mistakes are grounded in each segment's demands (emphasis, role) + the overall
-measurements, not per-segment audio (per-segment alignment is still the documented next step). A deterministic stub covers the
-no-key/failure path, as with the other AI steps. `targetWpm` is derived from the segment timings;
-`actualWpm` from the measured voiced duration. Bad/undecodable audio → 415; malformed
-`segments`/`intent` JSON → 400.
+(`src/lib/audioFeatures.ts`), and measures the objective **sub-metrics** — `pitchMatch` and `pace`
+— by reusing `src/lib/scoring.ts`. **Claude then produces the overall `headline.score`** (a holistic
+0–100 judgment of how well the voice matched the intended delivery, weighing the energy/expressiveness
+match against the intent most heavily — so a technically-accurate but flat read doesn't score high),
+plus the verdict, coaching, and per-segment `fullBreakdown`. Claude judges the score over the measured
+numbers; it never sees the audio and never touches the pitch/pace sub-metrics. The per-segment mistakes
+are grounded in each segment's demands (emphasis, role) + the overall measurements, not per-segment
+audio (per-segment alignment is still the documented next step). A deterministic stub (energy-match
+dominant) covers the no-key/failure path. `targetWpm` is derived from the segment timings; `actualWpm`
+from the measured voiced duration. Bad/undecodable audio → 415; malformed `segments`/`intent` JSON → 400.
 
 ## The demo step (hear how it should sound)
 

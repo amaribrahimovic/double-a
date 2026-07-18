@@ -7,16 +7,12 @@ import type { Coaching, CoachingInput } from './deliveryCoaching.js';
 
 /**
  * Orchestrates POST /api/v1/analyze-delivery: decode the audio, extract features, compute the
- * objective numbers (reusing src/lib/scoring.ts), then assemble the response. The natural-language
- * coaching is produced by the injected `coach` callback (Claude or the stub — the route decides,
- * so it can log the source), keeping this module free of the AI-vs-stub branch. All numbers are
- * computed here; Claude contributes zero to them. See docs/03/04/05.
+ * objective sub-metrics (pitch/pace, reusing src/lib/scoring.ts), then assemble the response. The
+ * OVERALL delivery-match score, the coaching, and the per-segment breakdown are produced by the
+ * injected `coach` callback (Claude, or the deterministic stub — the route decides, so it can log
+ * the source). Claude judges the overall score holistically over the measured numbers; it never
+ * sees the audio and never touches the pitch/pace sub-metrics. See docs/03/04/05.
  */
-
-// Objective signals dominate the fuzzy energy read (docs/02 §4).
-const PITCH_WEIGHT = 0.5;
-const PACE_WEIGHT = 0.3;
-const ENERGY_WEIGHT = 0.2;
 
 export async function computeDeliveryAnalysis(
   audio: Buffer,
@@ -42,13 +38,10 @@ export async function computeDeliveryAnalysis(
   const paceVerdict = describePace(actualWpm, targetWpm);
 
   const energyMeasured = measuredEnergy(features);
-  const energyMatch = round2(clamp01(1 - Math.abs(energyMeasured - intent.energy)) * 100);
-
-  const score = Math.round(PITCH_WEIGHT * pitchScore + PACE_WEIGHT * paceScore + ENERGY_WEIGHT * energyMatch);
   const targetEnergyLabel = energyLabel(intent.energy);
 
+  // Claude returns the overall score (holistic judgment); the server provides only the measurements.
   const coaching = await coach({
-    score,
     pitchMatch: pitchScore,
     paceScore,
     actualWpm,
@@ -66,7 +59,7 @@ export async function computeDeliveryAnalysis(
       headline: {
         type: 'deliveryMatch',
         label: 'Delivery match',
-        score,
+        score: coaching.score,
         verdict: coaching.verdict,
         comparedTo: { deliveryEmotion: intent.deliveryEmotion, energy: targetEnergyLabel },
       },

@@ -146,9 +146,10 @@ verifies against the system CA store (Neon uses publicly-trusted certs) — no e
   [`src/services/claude.ts`](src/services/claude.ts) powers `/intent`
   ([`src/lib/scriptIntent.ts`](src/lib/scriptIntent.ts)) and `/analyze`
   ([`src/lib/deliveryPlan.ts`](src/lib/deliveryPlan.ts)) — and the **audio analysis** in
-  `/analyze-delivery`: the server decodes the WAV and extracts F0/RMS/pace
-  ([`src/lib/audioFeatures.ts`](src/lib/audioFeatures.ts)), scores it, and Claude writes the
-  coaching ([`src/lib/deliveryCoaching.ts`](src/lib/deliveryCoaching.ts)). Configure `AI_API_KEY` /
+  `/analyze-delivery`: the server decodes the WAV, extracts F0/RMS/pace
+  ([`src/lib/audioFeatures.ts`](src/lib/audioFeatures.ts)) and measures the `pitchMatch`/`pace`
+  sub-scores, then **Claude judges the overall delivery-match score** + coaching + per-segment
+  breakdown ([`src/lib/deliveryCoaching.ts`](src/lib/deliveryCoaching.ts)). Configure `AI_API_KEY` /
   `AI_MODEL` (default `claude-opus-4-8`) in `.env`. Each AI step has a deterministic fallback used
   when the key is missing or a call fails, so nothing hard-blocks on the model.
 - **Real (needs a key, no stub):** the `/demo` text-to-speech — Claude directs the read
@@ -157,9 +158,10 @@ verifies against the system CA store (Neon uses publicly-trusted certs) — no e
   Requires `ELEVENLABS_API_KEY` + a **premade** `ELEVENLABS_VOICE_ID` (library voices need a paid
   plan via the API); without a key it returns 503. The demo conveys the intended *feel*, not the
   exact pitch/timing (TTS makes its own prosody).
-- **Partial / upgrade paths:** `/analyze-delivery`'s "delivery match" is **prosody-based** (energy,
-  pitch movement, pace vs the intended energy) — genuine speech-emotion recognition (an audio-native
-  model or a dedicated SER model) is the upgrade. Audio must be **WAV** (16 kHz mono); AAC/m4a is
+- **Partial / upgrade paths:** `/analyze-delivery`'s "delivery match" is **prosody-based** — Claude
+  scores it by reasoning over the extracted energy/pitch/pace numbers, not by hearing the voice;
+  genuine speech-emotion recognition (an audio-native model or a dedicated SER model) is the upgrade.
+  Audio must be **WAV** (16 kHz mono); AAC/m4a is
   rejected until transcoding is added. The JSON `/attempts/:attemptId/score` keeps a `pending`
   emotion stub as the lightweight on-device-metrics path. See
   [`../docs/04-voice-analysis.md`](../docs/04-voice-analysis.md).

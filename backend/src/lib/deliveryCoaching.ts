@@ -5,15 +5,14 @@ import { claude } from '../services/claude.js';
  * Natural-language delivery coaching for POST /api/v1/analyze-delivery.
  *
  * This is the ONLY place Claude is involved in the audio-analysis endpoint, and it is strictly
- * text: the server hands Claude the already-computed numbers (Claude never sees the audio) + the
- * chosen intent + the script, and Claude writes the verdict and coaching prose. It never produces
- * or restates numbers — those are the server's job. Mirrors deliveryPlan.ts: a real Claude path
- * plus a deterministic stub for the no-key/failure case.
+ * text: the server hands Claude the measured numbers (Claude never sees the audio) + the chosen
+ * intent + the segments. Claude returns the **overall delivery-match score** (a holistic judgment
+ * over those measurements) plus the verdict, coaching prose, and per-segment breakdown. The
+ * objective sub-metrics (pitch/pace) stay server-measured. Mirrors deliveryPlan.ts: a real Claude
+ * path plus a deterministic stub for the no-key/failure case.
  */
 
 export interface CoachingInput {
-  /** Overall delivery-match score (0-100), server-computed. */
-  score: number;
   pitchMatch: number;
   paceScore: number;
   actualWpm: number;
@@ -37,6 +36,8 @@ export interface SegmentBreakdown {
 }
 
 export interface Coaching {
+  /** Overall delivery-match score 0-100 — Claude's holistic judgment (see the system prompt). */
+  score: number;
   verdict: string;
   primary: string;
   audienceNote: string;
@@ -47,6 +48,10 @@ const COACHING_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
+    score: {
+      type: 'integer',
+      description: 'Overall delivery-match score, 0-100 — your holistic judgment of voice vs. intent.',
+    },
     verdict: { type: 'string', description: 'One punchy sentence: how the delivery compared to what they wanted.' },
     primary: { type: 'string', description: 'The single most useful, specific coaching cue.' },
     audienceNote: { type: 'string', description: 'One line tying the delivery to the target audience.' },
@@ -66,28 +71,34 @@ const COACHING_SCHEMA = {
       },
     },
   },
-  required: ['verdict', 'primary', 'audienceNote', 'fullBreakdown'],
+  required: ['score', 'verdict', 'primary', 'audienceNote', 'fullBreakdown'],
 } as const;
 
 const SYSTEM_PROMPT = [
   'You are a delivery coach for a karaoke-style short-form video app. The creator recorded',
-  'themselves performing a script, and the app has ALREADY measured their delivery: a pitch-match',
-  'score, a pace score with actual vs. target words-per-minute, and an energy estimate. You are',
-  'given those numbers plus the delivery intent the creator chose and the script.',
+  'themselves performing a script; the app measured the delivery FROM THE AUDIO and gives you those',
+  'measurements: a pitch-match score (0-100, how well the pitch contour matched the target), a pace',
+  'score with the actual vs. target words-per-minute, and a measured energy/expressiveness value',
+  '(0-1) alongside the energy the creator INTENDED. You also get the chosen intent and the segments.',
   '',
-  'Write short, specific, encouraging coaching that compares what they did to what they wanted:',
+  'Produce:',
+  '- score: the OVERALL delivery-match, an integer 0-100 — your honest, holistic judgment of how well',
+  '  the delivered VOICE matched the INTENDED delivery (the chosen emotion and energy). Weigh the',
+  '  energy/expressiveness match against the intent MOST heavily; pitch and pace matter less. A',
+  '  technically-accurate but flat, low-energy read must NOT score high. Be discriminating and',
+  '  realistic: most attempts land 40-75; reserve 85+ for a delivery that clearly nails the intended',
+  '  energy and emotion; a flat or low-energy read against a high-energy intent belongs around 25-50',
+  '  even when the pitch-match score is high.',
   '- verdict: one punchy sentence (the headline reaction).',
   '- primary: the single most useful cue — reference concrete words/moments from the script.',
   '- audienceNote: one line connecting the delivery to the target audience.',
-  '- fullBreakdown: ONE entry per segment, in order, echoing that segment\'s exact id and text.',
-  '  For each segment, list the specific mistakes made in it ("mistakes") and a one-line "note".',
-  '  Ground each observation in the overall measurements above and what the segment demanded (its',
-  '  emphasis, and where it sits in the script — hook, reveal, close). If a segment was likely',
-  '  delivered well, use an empty "mistakes" array and a brief positive note. Do NOT invent precise',
-  '  per-segment numbers you were not given.',
+  '- fullBreakdown: ONE entry per segment, in order, echoing that segment\'s exact id and text. For',
+  '  each, list the specific mistakes made ("mistakes") and a one-line "note"; empty mistakes means',
+  '  it was delivered well. Ground observations in the measurements and what the segment demanded',
+  '  (its emphasis, and where it sits — hook, reveal, close). Do NOT invent per-segment numbers.',
   '',
-  "Do NOT restate or invent any numeric scores or WPM — the app already shows those. Keep it",
-  'directional and motivating, never harsh. Return only the JSON described by the schema.',
+  'Do NOT restate the raw pitch/pace sub-scores or WPM in your prose — the app shows those',
+  'separately. Keep the coaching directional and motivating, never harsh. Return only the JSON.',
 ].join('\n');
 
 /** Real path: Claude writes the prose from the measured numbers + intent + script. */
@@ -101,15 +112,24 @@ export async function generateDeliveryCoaching(input: CoachingInput): Promise<Co
   });
 }
 
-/** STUB: deterministic prose templated from the numbers, so the endpoint runs without an API key. */
+/**
+ * STUB: deterministic result for the no-key/failure path. Computes its own overall score
+ * (energy-match dominant, so it doesn't over-reward a flat read) plus templated prose.
+ */
 export function buildDeliveryCoaching(input: CoachingInput): Coaching {
   const emotions = input.intent.deliveryEmotion.join(' and ');
   const audience = input.intent.audience[0] ?? 'your audience';
 
+  // Voice-vs-intent (energy) match dominates; pitch/pace matter less — mirrors the Claude rubric.
+  const energyMatch = Math.max(0, 1 - Math.abs(input.energyMeasured - input.intent.energy)) * 100;
+  const score = Math.round(
+    Math.min(100, Math.max(0, 0.6 * energyMatch + 0.25 * input.pitchMatch + 0.15 * input.paceScore)),
+  );
+
   const verdict =
-    input.score >= 80
+    score >= 80
       ? `Landed close to the ${emotions} delivery you wanted`
-      : input.score >= 60
+      : score >= 55
         ? `Came out flatter than the ${emotions} delivery you wanted`
         : `Didn't quite match the ${emotions} energy you were going for`;
 
@@ -121,7 +141,7 @@ export function buildDeliveryCoaching(input: CoachingInput): Coaching {
 
   const fullBreakdown: SegmentBreakdown[] = input.segments.map((s) => {
     const mistakes: string[] = [];
-    if (input.score < 70 && s.emphasis === 'high') {
+    if (score < 70 && s.emphasis === 'high') {
       mistakes.push('This high-emphasis line needed more punch than the overall delivery showed.');
     }
     return {
@@ -133,6 +153,7 @@ export function buildDeliveryCoaching(input: CoachingInput): Coaching {
   });
 
   return {
+    score,
     verdict,
     primary: `You picked ${emotions} for this one. ${paceCue} Lift your pitch on the moments that carry the message.`,
     audienceNote: `For a ${audience} audience, a confident, punchy delivery into the hook usually lands best.`,
@@ -142,15 +163,15 @@ export function buildDeliveryCoaching(input: CoachingInput): Coaching {
 
 function buildUserPrompt(input: CoachingInput): string {
   const payload = {
-    scores: {
-      overall: input.score,
+    measurements: {
       pitchMatch: input.pitchMatch,
       pace: input.paceScore,
       actualWpm: input.actualWpm,
       targetWpm: input.targetWpm,
       paceVerdict: input.paceVerdict,
       measuredEnergy: input.energyMeasured,
-      targetEnergy: input.targetEnergyLabel,
+      intendedEnergy: input.intent.energy,
+      intendedEnergyLabel: input.targetEnergyLabel,
     },
     intent: input.intent,
     script: input.scriptSummary,

@@ -72,11 +72,13 @@ wrong. Weight the objective pitch/pace signals higher in the combined score.
 Two scoring surfaces:
 
 - `POST /api/v1/analyze-delivery` (audio) — **path 2, implemented.** The server decodes the WAV,
-  extracts F0/RMS/speaking-rate (`src/lib/audioFeatures.ts`), scores pitch & pace
-  (`src/lib/scoring.ts`), estimates an energy/liveliness match, and Claude writes the coaching
-  (`src/lib/deliveryCoaching.ts`). "Delivery match" for now is prosody-based (energy, pitch
-  movement, pace vs the intended energy) — genuine speech-emotion recognition (path 1's
-  audio-native model, or path 3's SER) is the upgrade.
+  extracts F0/RMS/speaking-rate (`src/lib/audioFeatures.ts`), and measures the objective sub-metrics
+  `pitchMatch` and `pace` (`src/lib/scoring.ts`). **Claude then judges the overall "Delivery match"
+  score** (0–100, weighing how well the measured energy/expressiveness matched the intended energy
+  most heavily — so a flat read doesn't score high just because pitch matched) and writes the
+  coaching + per-segment breakdown (`src/lib/deliveryCoaching.ts`). It's prosody-based (Claude reasons
+  over the extracted numbers, never the audio); genuine speech-emotion recognition (path 1's
+  audio-native model, or path 3's SER) is the upgrade for a truer emotion read.
 - `POST /api/v1/attempts/:attemptId/score` (JSON metrics) — **computes pitch/pace scores** from
   the client-sent measured curves against the stored plan (`src/lib/scoring.ts`), and returns an
   **emotion stub** (`status: "pending"`). Kept as the lightweight on-device-metrics path.
